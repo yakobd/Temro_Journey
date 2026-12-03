@@ -1,0 +1,15 @@
+.demo {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.demo summary {
+  cursor: pointer;
+}
+
+.demo input {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--gold);
+}

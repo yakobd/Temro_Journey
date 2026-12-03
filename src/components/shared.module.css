@@ -1,0 +1,22 @@
+/* Styles shared by the event popup and the reminder dialog. */
+
+.note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* full-width Telegram-blue button */
+.pbtn {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--telegram);
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}

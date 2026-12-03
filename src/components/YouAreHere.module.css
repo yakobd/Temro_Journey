@@ -1,0 +1,81 @@
+.you {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* pulsing halo */
+.halo {
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--route) 22%, transparent);
+  animation: yp 2s ease-out infinite;
+}
+
+/* the blue dot */
+.dot {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--route);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* heading cone, rotated along the route */
+.cone {
+  position: absolute;
+  left: -14px;
+  top: -34px;
+  width: 28px;
+  height: 28px;
+  transform-origin: 14px 34px;
+  background: conic-gradient(
+    from -30deg at 50% 100%,
+    color-mix(in srgb, var(--route) 50%, transparent) 0 60deg,
+    transparent 0
+  );
+  clip-path: polygon(50% 100%, 0 0, 100% 0);
+}
+
+.label {
+  position: absolute;
+  left: 16px;
+  top: 6px;
+  white-space: nowrap;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--route);
+  background: var(--sheet);
+  padding: 1px 8px;
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+@keyframes yp {
+  0% {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .halo {
+    animation: none;
+  }
+}

@@ -1,0 +1,84 @@
+/* Maroon "turn-by-turn" card: next destination and countdown. */
+
+.nav {
+  position: fixed;
+  z-index: 5;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  background: var(--maroon);
+  color: #fbf3e6;
+  border-radius: 18px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 8px 24px rgba(40, 10, 5, 0.35);
+}
+
+.nt {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.turn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  display: grid;
+  place-items: center;
+}
+
+.nl {
+  font-size: 13px;
+  color: var(--goldl);
+  font-weight: 700;
+}
+
+.nn {
+  font: 800 21px/1.25 var(--font-title);
+  margin: 1px 0 0;
+}
+
+.nd {
+  font-size: 14px;
+  color: #e8d8c2;
+  margin-top: 2px;
+}
+
+.cd {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cd div {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 10px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.cd b {
+  display: block;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.cd span {
+  font-size: 12px;
+  color: #e0cdb2;
+}
+
+@media (min-width: 900px) {
+  .nav {
+    right: auto;
+    width: 400px;
+    left: 20px;
+    top: 20px;
+  }
+}

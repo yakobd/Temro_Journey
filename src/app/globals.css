@@ -1,0 +1,76 @@
+/* Design tokens and base styles, ported from reference/prototype.html.
+   VOICE occasion, calm and reverent, but a working navigation tool
+   COLOUR map neutrals (land, blocks, parks, water), route blue, church maroon and gold for stops and panels
+   TYPE Noto Serif Ethiopic for titles, Noto Sans Ethiopic for everything else
+   Light and dark follow the system; set data-theme="light" or "dark" on <html> to force one. */
+
+:root {
+  color-scheme: light dark;
+
+  /* map */
+  --land: light-dark(#f2f0e9, #1b1f27);
+  --block: light-dark(#e7e4db, #232833);
+  --bldg: light-dark(#dbd7cb, #2b313d);
+  --park: light-dark(#c6e3bc, #1c3126);
+  --tree: light-dark(#a9d39c, #24402f);
+  --water: light-dark(#a7d1ef, #152c44);
+  --road: light-dark(#ffffff, #363d4b);
+  --roadc: light-dark(#dad6cb, #12151b);
+  --art: light-dark(#fce3a0, #54462a);
+  --artc: light-dark(#e9c870, #2e2617);
+  --route: light-dark(#1a73e8, #5b9bff);
+  --past: light-dark(#a3a9b1, #5a6170);
+  --label: light-dark(#8a7f75, #8e96a6);
+
+  /* UI */
+  --ink: light-dark(#201a16, #eee8e1);
+  --muted: light-dark(#6e625a, #a79d94);
+  --sheet: light-dark(#ffffff, #1a1e26);
+  --line: light-dark(#ece6dc, #2c323e);
+
+  /* brand */
+  --maroon: #5a1a14;
+  --gold: #c8962e;
+  --goldl: #e9c46a;
+  --telegram: #229ed9;
+
+  /* type (variables come from next/font in layout.tsx) */
+  --font-body: var(--font-noto-sans-ethiopic), "Nyala", sans-serif;
+  --font-title: var(--font-noto-serif-ethiopic), serif;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--land);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  overflow: hidden;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}

@@ -1,0 +1,351 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  type RefObject,
+} from "react";
+import { daysUntil, ethiopianMonthName } from "@/lib/ethiopian-date";
+import { getNextEvent, journeyProgress, type EventStatus, type JubileeEvent } from "@/lib/events";
+import { MAP_BACKGROUND_SVG } from "@/lib/map-art";
+import { ROUTE_LENGTH, ROUTE_PATH, WORLD_H, WORLD_W, headingAt, labelBeside, pointAt, type Point } from "@/lib/route";
+import { StopPin } from "./StopPin";
+import { YouAreHere } from "./YouAreHere";
+import styles from "./JourneyMap.module.css";
+
+/** How far (world units) the camera may show past the world's edge. */
+const MARGIN = 520;
+const MAX_ZOOM = 2.6;
+/** Below this zoom the month labels hide. */
+const LABELS_MIN_ZOOM = 0.45;
+/** Below this zoom pin cards show the title only (except the next stop). */
+const COMPACT_ZOOM = 0.5;
+/** Width from which the layout puts the nav card and sheet on the left. */
+const WIDE_MIN = 900;
+/** Long enough to cover the whole route in a dash pattern. */
+const DASH_FILL = Math.ceil(ROUTE_LENGTH * 2);
+
+export interface JourneyMapHandle {
+  /** Fly the camera to an event's pin. */
+  flyToEvent: (slug: string) => void;
+  /** Fly to show "you are here" and the next stop (the locate button). */
+  home: (ms?: number) => void;
+  /** Zoom around the centre of the visible map area. */
+  zoomCentered: (factor: number) => void;
+}
+
+interface Props {
+  events: readonly JubileeEvent[];
+  /** Current (or demo) time; null until the client clock is available. */
+  now: number | null;
+  /** Status per event, index-aligned with `events`; null until `now` is known. */
+  statuses: readonly EventStatus[] | null;
+  /** Slug of the event whose popup is open. */
+  openSlug: string | null;
+  onSelect: (slug: string) => void;
+  /** The nav card and bottom sheet, to find the visible map area between them. */
+  navRef: RefObject<HTMLElement | null>;
+  sheetRef: RefObject<HTMLElement | null>;
+  ref?: Ref<JourneyMapHandle>;
+}
+
+interface Camera {
+  x: number;
+  y: number;
+  k: number;
+}
+
+const minZoom = () => Math.max(0.4, innerWidth / (WORLD_W + 2 * MARGIN), innerHeight / (WORLD_H + 2 * MARGIN));
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const homeZoom = () => (innerWidth < 600 ? 0.62 : 0.9);
+
+/**
+ * The full-screen street map with the route, month labels, stop pins and the
+ * you-are-here dot. Pan with drag, zoom with pinch or wheel. The camera is
+ * applied directly to the DOM (no React re-render per frame), as in the prototype.
+ */
+export function JourneyMap({ events, now, statuses, openSlug, onSelect, navRef, sheetRef, ref }: Props) {
+  // Positions in world units: one per pin, one per month label.
+  const geometry = useMemo(() => {
+    const t0 = events[0].startsAt;
+    const t1 = events[events.length - 1].startsAt;
+    const frac = (t: number) => Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+    const pins = events.map((e) => pointAt(frac(e.startsAt)));
+    const months = [...new Set(events.map((e) => e.ec.month))];
+    const labels = months.map((m) => {
+      const inMonth = events.filter((e) => e.ec.month === m);
+      const f = (frac(inMonth[0].startsAt) + frac(inMonth[inMonth.length - 1].startsAt)) / 2;
+      return labelBeside(f, ethiopianMonthName(m));
+    });
+    return { pins, labels };
+  }, [events]);
+
+  const mapRef = useRef<HTMLDivElement>(null);
+  const camGroupRef = useRef<SVGGElement>(null);
+  const pastRef = useRef<SVGPathElement>(null);
+  const aheadRef = useRef<SVGPathElement>(null);
+  const youRef = useRef<HTMLDivElement>(null);
+  const coneRef = useRef<HTMLSpanElement>(null);
+  const labelEls = useRef<(HTMLDivElement | null)[]>([]);
+  const pinEls = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const cam = useRef<Camera>({ x: 0, y: 0, k: 1 });
+  const you = useRef<Point>(pointAt(0));
+  const nowRef = useRef<number | null>(null);
+  const ready = useRef(false);
+  const anim = useRef(0);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number } | null>(null);
+
+  /** Keep the camera inside the world plus margin. */
+  const clampCamera = useCallback(() => {
+    const c = cam.current;
+    if (c.k < minZoom()) c.k = minZoom();
+    c.x = Math.min(MARGIN * c.k, Math.max(innerWidth - (WORLD_W + MARGIN) * c.k, c.x));
+    c.y = Math.min(MARGIN * c.k, Math.max(innerHeight - (WORLD_H + MARGIN) * c.k, c.y));
+  }, []);
+
+  /** Apply the camera to the map and every overlay element. */
+  const place = useCallback(() => {
+    clampCamera();
+    const c = cam.current;
+    camGroupRef.current?.setAttribute("transform", `translate(${c.x},${c.y}) scale(${c.k})`);
+    const toScreen = (p: Point) => `translate(${p.x * c.k + c.x}px,${p.y * c.k + c.y}px)`;
+
+    geometry.labels.forEach((label, i) => {
+      const el = labelEls.current[i];
+      if (!el) return;
+      el.style.transform = `${toScreen(label)} translate(-50%,-50%)`;
+      el.hidden = c.k < LABELS_MIN_ZOOM;
+    });
+
+    const compact = c.k < COMPACT_ZOOM;
+    geometry.pins.forEach((p, i) => {
+      const el = pinEls.current[i];
+      if (!el) return;
+      el.style.transform = toScreen(p);
+      el.toggleAttribute("data-flip", p.x * c.k + c.x > innerWidth - 200);
+      el.toggleAttribute("data-compact", compact);
+    });
+
+    if (youRef.current) youRef.current.style.transform = toScreen(you.current);
+  }, [clampCamera, geometry]);
+
+  /** Screen point at the centre of the map area left visible by the nav card and sheet. */
+  const viewCentre = useCallback(() => {
+    if (innerWidth >= WIDE_MIN) return { cx: (440 + innerWidth) / 2, cy: innerHeight / 2 };
+    const navBottom = navRef.current?.getBoundingClientRect().bottom ?? 0;
+    const sheetTop = sheetRef.current?.getBoundingClientRect().top ?? innerHeight;
+    return { cx: innerWidth / 2, cy: (navBottom + sheetTop) / 2 };
+  }, [navRef, sheetRef]);
+
+  const fly = useCallback(
+    (wx: number, wy: number, k: number, ms = 650) => {
+      cancelAnimationFrame(anim.current);
+      const v = viewCentre();
+      const from = { ...cam.current };
+      const to = { k, x: v.cx - wx * k, y: v.cy - wy * k };
+      const start = performance.now();
+      const duration = reducedMotion() ? 1 : ms;
+      const step = (t: number) => {
+        let u = Math.min(1, (t - start) / duration);
+        u = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2; // ease in-out
+        cam.current = {
+          x: from.x + (to.x - from.x) * u,
+          y: from.y + (to.y - from.y) * u,
+          k: from.k + (to.k - from.k) * u,
+        };
+        place();
+        if (u < 1) anim.current = requestAnimationFrame(step);
+      };
+      anim.current = requestAnimationFrame(step);
+    },
+    [place, viewCentre],
+  );
+
+  const zoomAt = useCallback(
+    (factor: number, sx: number, sy: number) => {
+      const c = cam.current;
+      const k = Math.min(MAX_ZOOM, Math.max(minZoom(), c.k * factor));
+      cam.current = { x: sx - ((sx - c.x) * k) / c.k, y: sy - ((sy - c.y) * k) / c.k, k };
+      place();
+    },
+    [place],
+  );
+
+  /** World point midway between you and the next stop (or the finale when the journey is over). */
+  const homeTarget = useCallback(
+    (t: number): Point => {
+      const next = getNextEvent(t, events);
+      if (!next) return geometry.pins[geometry.pins.length - 1];
+      const p = geometry.pins[events.indexOf(next)];
+      return { x: (you.current.x + p.x) / 2, y: (you.current.y + p.y) / 2 };
+    },
+    [events, geometry],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      flyToEvent(slug) {
+        const i = events.findIndex((e) => e.slug === slug);
+        if (i < 0) return;
+        const p = geometry.pins[i];
+        fly(p.x, p.y, Math.max(cam.current.k, 1));
+      },
+      home(ms) {
+        if (nowRef.current === null) return;
+        const p = homeTarget(nowRef.current);
+        fly(p.x, p.y, homeZoom(), ms);
+      },
+      zoomCentered(factor) {
+        const v = viewCentre();
+        zoomAt(factor, v.cx, v.cy);
+      },
+    }),
+    [events, fly, geometry, homeTarget, viewCentre, zoomAt],
+  );
+
+  // Every tick: move the you-are-here dot, split the route into past and ahead,
+  // and the first time, point the camera at you and the next stop.
+  useLayoutEffect(() => {
+    if (now === null) return;
+    nowRef.current = now;
+    const f = journeyProgress(now, events);
+    you.current = pointAt(f);
+    if (coneRef.current) coneRef.current.style.transform = `rotate(${headingAt(f)}rad)`;
+    const done = f * ROUTE_LENGTH;
+    pastRef.current?.setAttribute("stroke-dasharray", `${done} ${DASH_FILL}`);
+    aheadRef.current?.setAttribute("stroke-dasharray", `0 ${done} ${DASH_FILL} 0`);
+
+    if (!ready.current) {
+      ready.current = true;
+      const k = homeZoom();
+      const v = viewCentre();
+      const target = homeTarget(now);
+      cam.current = { k, x: v.cx - target.x * k, y: v.cy - target.y * k };
+      mapRef.current?.setAttribute("data-ready", "");
+    }
+    place();
+  }, [now, events, homeTarget, place, viewCentre]);
+
+  // Re-place after the pins' content changes size or the window resizes.
+  useEffect(() => {
+    const onResize = () => place();
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
+  }, [place]);
+
+  // Wheel zoom needs a non-passive listener to stop the page from scrolling.
+  useEffect(() => {
+    const el = mapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  useEffect(() => () => cancelAnimationFrame(anim.current), []);
+
+  // ---- pan and pinch ----
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest("[data-pin]")) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setAttribute("data-drag", "");
+    cancelAnimationFrame(anim.current);
+    pinch.current = null;
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const ptrs = pointers.current;
+    const prev = ptrs.get(e.pointerId);
+    if (!prev) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) {
+      cam.current.x += e.clientX - prev.x;
+      cam.current.y += e.clientY - prev.y;
+      place();
+    } else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const last = pinch.current;
+      if (last) {
+        cam.current.x += mx - last.mx;
+        cam.current.y += my - last.my;
+        zoomAt(d / last.d, mx, my);
+      }
+      pinch.current = { d, mx, my };
+    }
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+    pinch.current = null;
+    if (pointers.current.size === 0) e.currentTarget.removeAttribute("data-drag");
+  };
+
+  return (
+    <div
+      ref={mapRef}
+      className={styles.map}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <svg className={styles.svg} aria-label="የ80ኛ ዓመት መርሐግብሮች ካርታ">
+        <g ref={camGroupRef}>
+          <g dangerouslySetInnerHTML={{ __html: MAP_BACKGROUND_SVG }} />
+          <path d={ROUTE_PATH} stroke="#fff" strokeWidth={26} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={0.95} />
+          <path ref={pastRef} d={ROUTE_PATH} stroke="var(--past)" strokeWidth={13} fill="none" strokeLinecap="round" />
+          <path ref={aheadRef} d={ROUTE_PATH} stroke="var(--route)" strokeWidth={14} fill="none" strokeLinecap="round" />
+        </g>
+      </svg>
+
+      <div className={styles.overlay}>
+        {geometry.labels.map((label, i) => (
+          <div
+            key={label.text}
+            ref={(el) => {
+              labelEls.current[i] = el;
+            }}
+            className={styles.dist}
+          >
+            {label.text}
+          </div>
+        ))}
+
+        {now !== null &&
+          statuses !== null &&
+          events.map((e, i) => (
+            <StopPin
+              key={e.slug}
+              ref={(el) => {
+                pinEls.current[i] = el;
+              }}
+              event={e}
+              status={statuses[i]}
+              daysLeft={daysUntil(e.startsAt, now)}
+              raised={openSlug === e.slug}
+              onSelect={onSelect}
+            />
+          ))}
+
+        <YouAreHere ref={youRef} coneRef={coneRef} />
+      </div>
+    </div>
+  );
+}
