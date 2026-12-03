@@ -1,0 +1,73 @@
+# Temro 80 Journey Map
+
+A "journey map" web app for the **80th jubilee of Temro Mastemar Sunday School** (ተምሮ ማስተማር ሰንበት ትምህርት ቤት) at **Meskaye Hizunan Medhanealem Gedam** (ምስካየ ኅዙናን መድኃኔዓለም ገዳም), Addis Ababa, Ethiopian Orthodox Tewahedo Church.
+
+The jubilee runs as 14 programs from Hidar to Ginbot 2019 E.C. (Nov 2026 to June 2027). The app shows them as stops on a stylised street map. A live "you are here" dot moves along the route by today's date, the next stop is the destination, and a countdown runs to it. A Telegram bot sends reminders before each program.
+
+Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
+
+## How we work
+
+- Planning happens in Claude chat; execution happens here in Claude Code. Each prompt is one milestone.
+- **Do one milestone per prompt, then stop.** End with a short summary: what changed, how to run it, anything you assumed, anything left open.
+- **Never run git commit, push, or change remotes.** Jacob handles all git himself.
+- Ask before adding a dependency that is not listed below.
+- Dev machine: Windows with Git Bash (MINGW64). Docker Desktop available.
+
+## Reference material (read before building UI)
+
+- `reference/prototype.html` is the **approved design**. Users and the committee have reviewed it. Port its look and behaviour faithfully: map drawing, pins with metadata cards, the "you are here" dot, the nav card with countdown, the bottom sheet, the event popup, and the dark theme. Do not redesign it.
+- `reference/events.json` is the source of truth for the 14 programs (transcribed from `reference/flyer-program-list.jpg`).
+- `public/images/` holds the logos, church photo and speaker photo.
+
+## Stack
+
+- Next.js (App Router) + TypeScript (strict). Plain CSS Modules plus one global CSS file for design tokens. No UI kit. The prototype's CSS ports almost directly.
+- Fonts: Noto Sans Ethiopic (body), Noto Serif Ethiopic (titles), via `next/font/google`.
+- Map: hand-drawn SVG exactly as in the prototype. **No Google Maps, Leaflet or Mapbox.**
+- Database (from milestone 3): PostgreSQL + Prisma. Local Postgres via Docker Compose.
+- Telegram bot (from milestone 4): grammY. Runs as a separate long-running Node process (`bot/`), not inside Next.js.
+- Scheduler (milestone 5): inside the bot process (node-cron), hourly check.
+- Deployment (milestone 7): Hiruy's standard pattern: Hostinger VPS, PM2 (two processes: `web` and `bot`), Nginx reverse proxy, Cloudflare DNS/SSL.
+
+## Domain rules (important)
+
+- **UI language is Amharic.** All visible copy is Amharic. Code, comments and identifiers are English.
+- **Spelling the committee insists on:** መርሐግብር (never መርኃግብር), እሑድ (never እሁድ), ኅዳር (never ህዳር), ኹላችኹም, አባ ኃይለ ገብርኤል (with a space). Keep these exactly.
+- **Ethiopian calendar.** Store real timestamps (Gregorian, timezone `Africa/Addis_Ababa`, UTC+3, no DST). Convert for display only. For year 2019 E.C.: Meskerem 1 = 2026-09-11; every month is 30 days; Pagume follows. Put conversion in `lib/ethiopian-date.ts` with unit tests. Month names: መስከረም ጥቅምት ኅዳር ታኅሣሥ ጥር የካቲት መጋቢት ሚያዝያ ግንቦት ሰኔ ሐምሌ ነሐሴ ጳጉሜ.
+- **Ethiopian time.** Ethiopian clock hour = Western hour − 6. "3:30 ጠዋት" = 09:30. Store Western time; show Ethiopian time labels in the UI.
+- **Ge'ez numerals** (፩ ፪ … ፲ ፳ … ፻) for stop numbers and Ethiopian dates, as in the prototype's `gz()` helper. Put it in `lib/geez.ts` with tests.
+- Weekday names: እሑድ ሰኞ ማክሰኞ ረቡዕ ሐሙስ ዓርብ ቅዳሜ.
+- Every program falls on a Sunday. If a date you compute is not a Sunday, the conversion is wrong.
+- Only one program has confirmed details so far (the research paper on ኅዳር ፳፯). For the others `startTimeConfirmed` is false: still count down to the 09:30 placeholder, but the event page says "ሰዓቱ በቅርቡ ይገለጻል". Never invent speakers, topics, venues or descriptions.
+
+## Design tokens (from the prototype)
+
+- Maroon `#5A1A14` (brand, nav card, pins), gold `#C8962E` / light gold `#E9C46A` (next stop, accents), route blue `#1A73E8` (dark: `#5B9BFF`), past grey `#A3A9B1`.
+- Map: land `#F2F0E9`, blocks `#E7E4DB`, buildings `#DBD7CB`, parks `#C6E3BC`, water `#A7D1EF`, roads white, arterials `#FCE3A0`. Dark theme values are in the prototype's `:root`.
+- Touch targets at least 44px. Must work at 360px wide. Phones are the main audience.
+
+## Features
+
+1. **Map page `/`**: the prototype, data-driven. Status of each stop (past / live / next / upcoming) computed from the current time. Countdown ticks every second. Stop cards show short title, Ethiopian date, and status.
+2. **Event pages `/events/[slug]`**: one page per program, each with its own custom design (designs come later from Jacob). Shareable link with Open Graph image. The map popup links to it.
+3. **Reminders via Telegram**: users press "አስታውሰኝ", open the bot, and subscribe to all programs or one. The bot sends a message **14 days, 7 days and 3 days** before each program at **09:00 Addis time**. Each (user, event, offset) is sent at most once (a `ReminderLog` table with a unique constraint). Skip offsets already in the past at subscription time. Users can unsubscribe with /stop.
+4. **Telegram Mini App**: the same web app opens inside Telegram from the bot's menu button.
+5. **Admin `/admin`** (later): committee edits event details and uploads photos. Simple auth.
+
+## Milestones
+
+1. Scaffold + port the prototype map into Next.js components, data from `reference/events.json`. No backend.
+2. Event detail pages (waiting on descriptions and designs).
+3. Postgres + Prisma, seed from `events.json`, the app reads events from the DB.
+4. Telegram bot: /start, subscribe flow, deep links from the web app, Mini App button.
+5. Reminder scheduler + ReminderLog.
+6. Admin page.
+7. Deploy to the VPS (PM2, Nginx, Cloudflare).
+
+## Open questions (do not guess; leave a TODO)
+
+- Exact day of program 1 (read as ኅዳር ፲፫ from a blurry flyer).
+- Programs 8 and 9 are listed in a different order on the flyer than by date.
+- Times and venues for every program except program 2.
+- Domain name and Telegram bot username.

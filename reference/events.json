@@ -1,0 +1,271 @@
+{
+  "_readme": "Source of truth for the 14 jubilee programs, transcribed from reference/flyer-program-list.jpg. Dates are Gregorian (Africa/Addis_Ababa). Ethiopian date 2019 E.C.: Meskerem 1 = 2026-09-11. All dates verified to fall on Sundays. startTime 09:30 is a placeholder (Ethiopian 3:30) unless startTimeConfirmed is true.",
+  "timezone": "Africa/Addis_Ababa",
+  "events": [
+    {
+      "order": 1,
+      "slug": "thanksgiving",
+      "title": "የምስጋና መርሐግብር",
+      "shortTitle": "ምስጋና",
+      "ec": {
+        "year": 2019,
+        "month": 3,
+        "monthName": "ኅዳር",
+        "day": 13
+      },
+      "date": "2026-11-22",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false,
+      "note": "Day is hard to read on the flyer (read as ኅዳር ፲፫); confirm with committee."
+    },
+    {
+      "order": 2,
+      "slug": "research-paper-1",
+      "title": "የጥናታዊ ጽሑፍ መርሐግብር",
+      "shortTitle": "ጥናታዊ ጽሑፍ",
+      "ec": {
+        "year": 2019,
+        "month": 3,
+        "monthName": "ኅዳር",
+        "day": 27
+      },
+      "date": "2026-12-06",
+      "startTime": "09:30",
+      "startTimeConfirmed": true,
+      "timeLabel": "ከጠዋቱ 3:30 ጀምሮ",
+      "venue": "ተምሮ ማስተማር ሰ/ት/ቤት አዳራሽ",
+      "isFinale": false,
+      "topic": "ልብንና አእምሮን መጠበቅ",
+      "topicSubtitle": "ለኦርቶዶክሳዊ ወጣቶች የቀረበ መንፈሳዊ ጥበብ",
+      "speaker": {
+        "title": "ፕሮፌሰር",
+        "name": "አባ ኃይለ ገብርኤል",
+        "photo": "/images/aba-hailegabriel.jpg"
+      }
+    },
+    {
+      "order": 3,
+      "slug": "yaredawi-zema",
+      "title": "የያሬዳዊ ዜማ እና መዝሙር መርሐግብር",
+      "shortTitle": "ያሬዳዊ ዜማ",
+      "ec": {
+        "year": 2019,
+        "month": 4,
+        "monthName": "ታኅሣሥ",
+        "day": 11
+      },
+      "date": "2026-12-20",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 4,
+      "slug": "run-and-walk",
+      "title": "የሩጫ እና እርምጃ መርሐግብር",
+      "shortTitle": "ሩጫ እና እርምጃ",
+      "ec": {
+        "year": 2019,
+        "month": 4,
+        "monthName": "ታኅሣሥ",
+        "day": 25
+      },
+      "date": "2027-01-03",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 5,
+      "slug": "panel-discussion",
+      "title": "የውይይት መድረክ (Panel Discussion)",
+      "shortTitle": "የውይይት መድረክ",
+      "ec": {
+        "year": 2019,
+        "month": 5,
+        "monthName": "ጥር",
+        "day": 9
+      },
+      "date": "2027-01-17",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 6,
+      "slug": "technology",
+      "title": "የቴክኖሎጂና ዘመናዊ አሠራር መርሐግብር",
+      "shortTitle": "ቴክኖሎጂ",
+      "ec": {
+        "year": 2019,
+        "month": 5,
+        "monthName": "ጥር",
+        "day": 30
+      },
+      "date": "2027-02-07",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 7,
+      "slug": "children-and-parents",
+      "title": "የሕፃናት እና የወላጆች መርሐግብር",
+      "shortTitle": "ሕፃናት እና ወላጆች",
+      "ec": {
+        "year": 2019,
+        "month": 6,
+        "monthName": "የካቲት",
+        "day": 7
+      },
+      "date": "2027-02-14",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false,
+      "parts": [
+        "ሀ) የሕፃናት መርሐግብር",
+        "ለ) የወላጆች መርሐግብር"
+      ]
+    },
+    {
+      "order": 8,
+      "slug": "fundraising",
+      "title": "የገቢ ማሰባሰቢያ መርሐግብር",
+      "shortTitle": "ገቢ ማሰባሰቢያ",
+      "ec": {
+        "year": 2019,
+        "month": 6,
+        "monthName": "የካቲት",
+        "day": 14
+      },
+      "date": "2027-02-21",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 9,
+      "slug": "research-paper-3",
+      "title": "የጥናታዊ ጽሑፍ መርሐግብር (ሦስተኛ)",
+      "shortTitle": "ጥናታዊ ጽሑፍ (፫ኛ)",
+      "ec": {
+        "year": 2019,
+        "month": 6,
+        "monthName": "የካቲት",
+        "day": 21
+      },
+      "date": "2027-02-28",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false,
+      "note": "Flyer lists this before the fundraising (Yekatit 14) event; ordered here by date. Confirm."
+    },
+    {
+      "order": 10,
+      "slug": "deaf-community",
+      "title": "የመስማት የተሳናቸው መርሐግብር",
+      "shortTitle": "መስማት የተሳናቸው",
+      "ec": {
+        "year": 2019,
+        "month": 7,
+        "monthName": "መጋቢት",
+        "day": 12
+      },
+      "date": "2027-03-21",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 11,
+      "slug": "exhibition",
+      "title": "ዐውደ ርእይ መርሐግብር",
+      "shortTitle": "ዐውደ ርእይ",
+      "ec": {
+        "year": 2019,
+        "month": 7,
+        "monthName": "መጋቢት",
+        "day": 26
+      },
+      "date": "2027-04-04",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 12,
+      "slug": "arts",
+      "title": "የኪነ ጥበብ መርሐግብር",
+      "shortTitle": "ኪነ ጥበብ",
+      "ec": {
+        "year": 2019,
+        "month": 8,
+        "monthName": "ሚያዝያ",
+        "day": 10
+      },
+      "date": "2027-04-18",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 13,
+      "slug": "abinet-and-monasteries",
+      "title": "የአብነት ትምህርት ቤት እና ገዳማትን መዘከር መርሐግብር",
+      "shortTitle": "አብነትና ገዳማት",
+      "ec": {
+        "year": 2019,
+        "month": 9,
+        "monthName": "ግንቦት",
+        "day": 15
+      },
+      "date": "2027-05-23",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false
+    },
+    {
+      "order": 14,
+      "slug": "closing-ceremony",
+      "title": "የበዓሉ መዝጊያ",
+      "shortTitle": "የበዓሉ መዝጊያ",
+      "ec": {
+        "year": 2019,
+        "month": 9,
+        "monthName": "ግንቦት",
+        "day": 29
+      },
+      "date": "2027-06-06",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": true
+    }
+  ]
+}
