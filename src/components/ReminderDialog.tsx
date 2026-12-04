@@ -1,28 +1,29 @@
-import { formatGregorianShort } from "@/lib/ethiopian-date";
+import { formatEthiopianWeekdayMonthDay } from "@/lib/ethiopian-date";
 import type { JubileeEvent } from "@/lib/events";
+import { REMINDER_OFFSET_LABELS, REMINDER_TIME_LABEL, reminderPlan, reminderSchedule } from "@/lib/reminders";
+import { START_ALL, botStartLink, eventStartPayload } from "@/lib/start-payload";
+import { openTelegramLink } from "@/lib/telegram-webapp";
 import shared from "./shared.module.css";
 import styles from "./ReminderDialog.module.css";
 
-const DAY_MS = 86_400_000;
-
-/** Reminder offsets: 14, 7 and 3 days before each program. */
-const OFFSETS = [
-  { days: 14, label: "ከ፪ ሳምንት በፊት" },
-  { days: 7, label: "ከ፩ ሳምንት በፊት" },
-  { days: 3, label: "ከ፫ ቀን በፊት" },
-] as const;
+/** Baked in at build time; the subscribe button stays disabled until it is set. */
+const BOT_USERNAME = process.env.NEXT_PUBLIC_BOT_USERNAME;
 
 interface Props {
+  /** "all": the main "remind me" button; "event": one program's popup */
+  mode: "all" | "event";
+  /** The program whose reminder dates are shown (in "all" mode, the next one with a reminder ahead) */
   event: JubileeEvent;
   now: number;
   onClose: () => void;
 }
 
-/**
- * "Remind me" dialog. Placeholder until milestone 4: shows when the Telegram
- * reminders would arrive; the subscribe button is disabled.
- */
-export function ReminderDialog({ event, now, onClose }: Props) {
+/** "Remind me" dialog: when the reminders arrive, and a link that opens the Telegram bot. */
+export function ReminderDialog({ mode, event, now, onClose }: Props) {
+  const payload = mode === "all" ? START_ALL : eventStartPayload(event.slug);
+  const link = payload ? botStartLink(BOT_USERNAME, payload) : null;
+  const due = new Set(reminderPlan(event, now).map((r) => r.offsetDays));
+
   return (
     <div
       className={styles.rem}
@@ -32,27 +33,50 @@ export function ReminderDialog({ event, now, onClose }: Props) {
     >
       <div className={styles.rc} role="dialog" aria-modal="true" aria-labelledby="reminder-title">
         <h3 id="reminder-title">በTelegram እናስታውስዎታለን</h3>
-        <p className={`${shared.note} ${styles.intro}`}>ለ«{event.title}» ማሳሰቢያዎች በTelegram bot በኩል ይላኩልዎታል፦</p>
+        <p className={`${shared.note} ${styles.intro}`}>
+          {mode === "all"
+            ? `ለሁሉም መርሐግብሮች ማሳሰቢያዎች በTelegram bot በኩል ${REMINDER_TIME_LABEL} ላይ ይላኩልዎታል። የሚቀጥሉት ማሳሰቢያዎች ለ«${event.title}»፦`
+            : `ለ«${event.title}» ማሳሰቢያዎች በTelegram bot በኩል ${REMINDER_TIME_LABEL} ላይ ይላኩልዎታል፦`}
+        </p>
         <div className={styles.rl}>
-          {OFFSETS.map(({ days, label }) => {
-            const at = event.startsAt - days * DAY_MS;
-            const gone = at < now;
+          {reminderSchedule(event).map(({ offsetDays, at }) => {
+            const gone = !due.has(offsetDays);
             return (
-              <div key={days} className={gone ? styles.gone : undefined}>
-                <span>{label}</span>
+              <div key={offsetDays} className={gone ? styles.gone : undefined}>
+                <span>{REMINDER_OFFSET_LABELS[offsetDays]}</span>
                 <b>
-                  {formatGregorianShort(at)}
+                  {formatEthiopianWeekdayMonthDay(at)}
                   {gone && " · አልፏል"}
                 </b>
               </div>
             );
           })}
         </div>
-        {/* TODO(milestone 4): deep link to the Telegram bot (username still an open question). */}
-        <button type="button" className={`${shared.pbtn} ${styles.disabled}`} disabled>
-          Telegram ላይ ይመዝገቡ
-        </button>
-        <p className={`${shared.note} ${styles.after}`}>Prototype ነው፤ botኡ በሚቀጥለው ደረጃ ይገናኛል።</p>
+        {mode === "event" && due.size === 0 && (
+          <p className={`${shared.note} ${styles.after}`}>መርሐግብሩ ስለቀረበ ለዚህ መርሐግብር የሚላክ ማሳሰቢያ የለም።</p>
+        )}
+
+        {link ? (
+          <a
+            className={`${shared.pbtn} ${styles.link}`}
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              // Inside the Telegram Mini App, open the bot chat in Telegram itself.
+              if (openTelegramLink(link)) e.preventDefault();
+            }}
+          >
+            Telegram ላይ ይመዝገቡ
+          </a>
+        ) : (
+          <button type="button" className={`${shared.pbtn} ${styles.disabled}`} disabled>
+            Telegram ላይ ይመዝገቡ
+          </button>
+        )}
+        <p className={`${shared.note} ${styles.after}`}>
+          {link ? "Telegram ሲከፈት «START» የሚለውን ይጫኑ።" : "የTelegram bot ገና አልተዘጋጀም።"}
+        </p>
         <button type="button" className={styles.ok} onClick={onClose}>
           እሺ
         </button>

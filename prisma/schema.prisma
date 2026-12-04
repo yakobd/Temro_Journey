@@ -48,17 +48,19 @@ model Event {
 
 /// A Telegram user who asked for reminders.
 model Subscriber {
-  id             Int      @id @default(autoincrement())
-  telegramUserId BigInt   @unique
-  chatId         BigInt
-  firstName      String
-  username       String?
+  id              Int       @id @default(autoincrement())
+  telegramUserId  BigInt    @unique
+  chatId          BigInt
+  firstName       String
+  username        String?
   /// Remind about every program, not only the ones in Subscription
-  subscribedAll  Boolean  @default(false)
+  subscribedAll   Boolean   @default(false)
+  /// When subscribedAll was last turned on (reminders already due before this are skipped)
+  subscribedAllAt DateTime? @db.Timestamptz(3)
   /// False after /stop
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
   subscriptions Subscription[]
   reminderLogs  ReminderLog[]

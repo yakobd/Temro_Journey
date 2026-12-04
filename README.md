@@ -50,6 +50,8 @@ Open http://localhost:3000.
 | `npm run db:migrate` | Apply migrations; after editing `prisma/schema.prisma` it also creates a new one |
 | `npm run db:seed` | Upsert the programs from `reference/events.json` (safe to run again) |
 | `npm run db:studio` | Prisma Studio, a browser UI to view and edit the data |
+| `npm run bot:dev` | Telegram bot with long polling, restarting when files change (see below) |
+| `npm run bot:start` | Telegram bot without file watching (production) |
 | `docker compose down` | Stop the database (data is kept in the `temro80-pgdata` volume) |
 | `docker compose down -v` | Stop it and delete all data |
 
@@ -59,3 +61,55 @@ Open http://localhost:3000.
 - **Edits show within a minute.** The home page caches events for 60 seconds. After an edit in Prisma Studio, the first request after the minute triggers a refresh, and the following one shows the change.
 - **No database? The page still works.** If the database is down or not seeded, the home page falls back to `reference/events.json` and logs a warning in the server console.
 - **Demo date slider.** Set `NEXT_PUBLIC_DEMO_MODE=true` in `.env` to show a slider that moves "today", for reviews. Restart the server after changing it.
+- **After pulling new code,** run `npm install` and `npm run db:migrate` in case the schema changed.
+
+## Telegram bot
+
+The bot (`bot/`) is a separate long-running Node process, not part of Next.js. It uses long polling, so it needs no public URL, and it reads and writes the same database as the web app. People press "አስታውሰኝ" on the map, the bot opens in Telegram, and they choose all programs or single ones. Sending the reminders comes in milestone 5.
+
+### Two bots, never one token in two places
+
+Telegram lets only **one** process poll a bot token. If a second process starts polling with the same token, Telegram cuts off the first, and the bot logs "409 Conflict" and exits. So:
+
+- **Locally:** use your own **dev bot**. Create it with [@BotFather](https://t.me/BotFather) (`/newbot`) and put its token and username in your `.env`.
+- **The real bot's token lives only on the server.** Never put it in a local `.env`, and never run `bot:dev` with it, or the server bot stops answering.
+
+`.env` settings:
+
+| Variable | What it is |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Token from @BotFather. The bot refuses to start without it. |
+| `NEXT_PUBLIC_BOT_USERNAME` | The bot's username without `@`. The web app's reminder links open `https://t.me/<username>?start=...`. It is baked into the web app at build time, so restart `npm run dev` (or rebuild) after changing it. Until it is set, the reminder button is disabled. |
+| `WEBAPP_URL` | Public **https** address of the web app. When set, the bot shows a "ካርታውን ክፈት" button and sets the chat's menu button to open the map as a Telegram Mini App. Telegram refuses plain http, so leave it empty locally (the bot logs that the Web App buttons are off) unless you run an https tunnel. |
+
+### Running web and bot side by side
+
+Use two Git Bash terminals in the project folder (the database must be up: `npm run db:up`):
+
+```bash
+# Terminal 1: the web app
+npm run dev
+
+# Terminal 2: the bot
+npm run bot:dev
+```
+
+The bot logs `Signed in as @<your_dev_bot>` and `Polling for updates.` Stop either one with Ctrl+C.
+
+### Trying the deep links
+
+The web app sends people to the bot with a start payload:
+
+| Link | What the bot does |
+| --- | --- |
+| `https://t.me/<bot>?start=all` | Subscribes to every program and lists the reminder dates |
+| `https://t.me/<bot>?start=e_<slug>` | Subscribes to one program, e.g. `e_yaredawi-zema` |
+| anything else, or an unknown slug | Friendly notice, then the normal welcome |
+
+To test:
+
+- **From the map:** open http://localhost:3000, press "አስታውሰኝ" (for `all`), or open a program's pin and press "ለዚህ መርሐግብር አስታውሰኝ" (for `e_<slug>`). Then press START in Telegram.
+- **By hand:** paste the link into Telegram Desktop or your phone's browser. In a chat with the bot you can also type `/start all` or `/start e_arts`.
+- **Check the database:** `npm run db:studio`, then look at `Subscriber` and `Subscription`.
+
+Bot commands: `/start`, `/next` (the next program and the time left), `/my` (your reminders), `/stop` (turn reminders off; `/start` turns them back on with your earlier choices).

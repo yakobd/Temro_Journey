@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getNextEvent, getStatus, type JubileeEvent } from "@/lib/events";
+import { reminderPlan } from "@/lib/reminders";
 import { useNow } from "@/lib/use-now";
 import { BottomSheet } from "./BottomSheet";
 import { DEMO_MODE, DemoDateSlider } from "./DemoDateSlider";
@@ -61,8 +62,13 @@ export function JourneyApp({ events }: Props) {
   }, []);
 
   const openIndex = openSlug === null ? -1 : events.findIndex((e) => e.slug === openSlug);
+  // The main button subscribes to everything; its dialog shows the next program that still has a reminder ahead.
   const reminderEvent =
-    reminderFor === undefined ? undefined : reminderFor === null ? next : events.find((e) => e.slug === reminderFor);
+    reminderFor === undefined
+      ? undefined
+      : reminderFor === null
+        ? (now === null ? undefined : events.find((e) => reminderPlan(e, now).length > 0)) ?? next
+        : events.find((e) => e.slug === reminderFor);
 
   return (
     <>
@@ -122,7 +128,12 @@ export function JourneyApp({ events }: Props) {
       )}
 
       {reminderEvent && now !== null && (
-        <ReminderDialog event={reminderEvent} now={now} onClose={() => setReminderFor(undefined)} />
+        <ReminderDialog
+          mode={reminderFor === null ? "all" : "event"}
+          event={reminderEvent}
+          now={now}
+          onClose={() => setReminderFor(undefined)}
+        />
       )}
     </>
   );

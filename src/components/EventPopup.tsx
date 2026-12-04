@@ -1,15 +1,12 @@
 import Image from "next/image";
 import { daysUntil, formatEthiopianLong, formatGregorianShort } from "@/lib/ethiopian-date";
+import { eventTimeText, eventVenueText } from "@/lib/event-display";
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { Countdown } from "./Countdown";
 import { CalendarIcon, ClockIcon, PlaceIcon } from "./icons";
 import shared from "./shared.module.css";
 import styles from "./EventPopup.module.css";
-
-// Shown until the committee confirms a program's time or venue.
-const TIME_TBA = "ሰዓቱ በቅርቡ ይገለጻል";
-const VENUE_TBA = "ቦታው በቅርቡ ይገለጻል";
 
 interface Props {
   event: JubileeEvent;
@@ -98,7 +95,7 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </span>
             <div>
               <small>ሰዓት</small>
-              <b>{e.startTimeConfirmed && e.timeLabel ? e.timeLabel : TIME_TBA}</b>
+              <b>{eventTimeText(e)}</b>
             </div>
           </div>
           <div className={styles.row}>
@@ -107,7 +104,7 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </span>
             <div>
               <small>ቦታ</small>
-              <b>{e.venue ?? VENUE_TBA}</b>
+              <b>{eventVenueText(e)}</b>
             </div>
           </div>
         </div>

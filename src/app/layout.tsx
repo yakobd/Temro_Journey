@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Ethiopic, Noto_Serif_Ethiopic } from "next/font/google";
+import { TelegramMiniApp } from "@/components/TelegramMiniApp";
 import "./globals.css";
 
 // Variable fonts: one file each covers every weight the design uses (400–800).
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: browser extensions add attributes to <html>.
     <html lang="am" className={`${notoSans.variable} ${notoSerif.variable}`} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        {children}
+        <TelegramMiniApp />
+      </body>
     </html>
   );
 }

@@ -48,6 +48,10 @@
   opacity: 0.5;
 }
 
+.link {
+  text-decoration: none;
+}
+
 .disabled {
   opacity: 0.75;
 }
