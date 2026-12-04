@@ -30,7 +30,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="am" className={`${notoSans.variable} ${notoSerif.variable}`}>
+    // suppressHydrationWarning: browser extensions add attributes to <html>.
+    <html lang="am" className={`${notoSans.variable} ${notoSerif.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

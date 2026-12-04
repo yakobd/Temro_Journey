@@ -12,6 +12,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 - **Do one milestone per prompt, then stop.** End with a short summary: what changed, how to run it, anything you assumed, anything left open.
 - **Never run git commit, push, or change remotes.** Jacob handles all git himself.
 - Ask before adding a dependency that is not listed below.
+- Stop any dev or production servers you start for testing before you finish. Never leave background processes running.
 - Dev machine: Windows with Git Bash (MINGW64). Docker Desktop available.
 
 ## Reference material (read before building UI)
