@@ -3,7 +3,12 @@ import { eventsFromJson } from "../src/lib/events-json";
 import { reminderSchedule } from "../src/lib/reminders";
 import {
   COMMANDS,
+  INVITATION,
+  adminError,
+  adminSummary,
   escapeHtml,
+  reminderButtons,
+  reminderMessage,
   eventDetails,
   myMessage,
   nextMessage,
@@ -136,7 +141,70 @@ describe("messages", () => {
   });
 
   it("registers Amharic command descriptions", () => {
+    expect(COMMANDS.length).toBe(4);
     expect(COMMANDS.map((c) => c.command)).toEqual(["start", "next", "my", "stop"]);
     for (const c of COMMANDS) expect(c.description).toMatch(/[ሀ-፿]/);
+  });
+});
+
+describe("reminder message", () => {
+  it("puts the header by offset first", () => {
+    expect(reminderMessage(ZEMA, 14).split("\n")[0]).toBe("⏰ <b>ሁለት ሳምንት ቀረው</b>");
+    expect(reminderMessage(ZEMA, 7).split("\n")[0]).toBe("⏰ <b>አንድ ሳምንት ቀረው</b>");
+    expect(reminderMessage(ZEMA, 3).split("\n")[0]).toBe("⏰ <b>ሦስት ቀን ቀረው</b>");
+  });
+
+  it("shows the details, with placeholders when time and venue are not confirmed", () => {
+    const text = reminderMessage(ZEMA, 7);
+    expect(text).toContain("<b>የያሬዳዊ ዜማ እና መዝሙር መርሐግብር</b>");
+    expect(text).toContain("📅 እሑድ ታኅሣሥ ፲፩ ቀን ፳፻፲፱ ዓ.ም");
+    expect(text).toContain("🕘 ሰዓቱ በቅርቡ ይገለጻል");
+    expect(text).toContain("📍 ቦታው በቅርቡ ይገለጻል");
+    expect(text).not.toContain("ርዕስ");
+  });
+
+  it("includes topic and speaker when the program has them", () => {
+    const text = reminderMessage(RESEARCH, 3);
+    expect(text).toContain("ርዕስ፦ ልብንና አእምሮን መጠበቅ");
+    expect(text).toContain("በፕሮፌሰር አባ ኃይለ ገብርኤል");
+    expect(text).toContain("🕘 ከጠዋቱ 3:30 ጀምሮ");
+    expect(text).toContain("📍 ተምሮ ማስተማር ሰ/ት/ቤት አዳራሽ");
+  });
+
+  it("ends with the invitation, in the committee's spelling", () => {
+    const text = reminderMessage(ZEMA, 14);
+    expect(text.endsWith(INVITATION)).toBe(true);
+    expect(INVITATION).toContain("ኹላችኹም");
+    expect(INVITATION).toContain("ተጋብዛችኋል");
+    expectCommitteeSpelling(text);
+  });
+
+  it("escapes HTML in titles", () => {
+    expect(reminderMessage({ ...ZEMA, title: "A <b> & B" }, 7)).toContain("<b>A &lt;b&gt; &amp; B</b>");
+  });
+
+  it("has the map button only with an https web app, and always the picker", () => {
+    expect(reminderButtons(null)).toEqual([[{ text: "ሌሎች መርሐግብሮች", data: "pick" }]]);
+    expect(reminderButtons("https://example.org/")).toEqual([
+      [{ text: "ካርታውን ክፈት", webAppUrl: "https://example.org/" }],
+      [{ text: "ሌሎች መርሐግብሮች", data: "pick" }],
+    ]);
+  });
+});
+
+describe("admin messages", () => {
+  it("summarises a run in one line", () => {
+    const text = adminSummary({ sent: 12, skipped: 1, failed: 2, newlyInactive: 3 }, Date.UTC(2026, 11, 13, 6, 0));
+    expect(text).not.toContain("\n");
+    expect(text).toContain("እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00");
+    expect(text).toContain("12 ተልኳል");
+    expect(text).toContain("1 ጊዜው አልፎ ቀርቷል");
+    expect(text).toContain("2 አልተሳካም");
+    expect(text).toContain("3 ተጠቃሚ");
+  });
+
+  it("alerts on errors, trimmed", () => {
+    expect(adminError("boom")).toContain("boom");
+    expect(adminError("x".repeat(2000)).length).toBeLessThan(600);
   });
 });

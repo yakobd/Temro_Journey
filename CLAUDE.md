@@ -14,6 +14,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 - Ask before adding a dependency that is not listed below.
 - Stop any dev or production servers you start for testing before you finish. Never leave background processes running.
 - Dev machine: Windows with Git Bash (MINGW64). Docker Desktop available.
+- When stopping processes, stop only the ones you started yourself, by PID. Never kill processes by name or pattern.
 
 ## Reference material (read before building UI)
 

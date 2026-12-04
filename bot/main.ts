@@ -4,16 +4,19 @@
  *   npm run bot:start   (production, under PM2 in milestone 7)
  *
  * Only one process may poll with a given token. Use a separate dev bot locally.
+ * The same process sends the reminders (bot/scheduler.ts).
  */
 
 import "./env";
 
 import { GrammyError } from "grammy";
 import { getPrisma } from "../src/lib/db";
+import { configureApi } from "./api";
 import { ConfigError, readConfig, type BotConfig } from "./config";
 import { createBot } from "./handlers";
 import { log } from "./log";
 import { BUTTONS, COMMANDS } from "./messages";
+import { startReminderScheduler } from "./scheduler";
 
 function loadConfig(): BotConfig {
   try {
@@ -41,6 +44,7 @@ async function main() {
   }
 
   const bot = createBot(config, db);
+  configureApi(bot.api);
   await bot.init();
   const username = bot.botInfo.username ?? String(bot.botInfo.id);
   log.info(`Signed in as @${username}.`);
@@ -61,11 +65,26 @@ async function main() {
     log.warn(`Web App buttons are off: ${config.webAppSkipReason}.`);
   }
 
+  if (config.invalidAdminChatIds.length > 0) {
+    log.warn(`Ignoring ADMIN_CHAT_IDS entries that are not chat ids: ${config.invalidAdminChatIds.join(", ")}`);
+  }
+  if (config.adminChatIds.length === 0) log.warn("ADMIN_CHAT_IDS is empty: no run summaries or error alerts will be sent.");
+
+  const scheduler = startReminderScheduler({
+    db,
+    api: bot.api,
+    webAppUrl: config.webAppUrl,
+    adminChatIds: config.adminChatIds,
+  });
+  // Catch up at startup (e.g. after a restart at 10:00), without delaying polling.
+  void scheduler.runNow("startup");
+
   let stopping = false;
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
     log.info(`${signal} received, stopping.`);
+    await scheduler.stop();
     await bot.stop();
     await db.$disconnect();
     process.exit(0);

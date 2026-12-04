@@ -14,6 +14,18 @@ export type ReminderOffsetDays = (typeof REMINDER_OFFSETS_DAYS)[number];
 /** Western hour (Addis) at which reminders are sent. */
 export const REMINDER_HOUR = 9;
 
+/**
+ * Western hour (Addis) after which a reminder that was not sent that day is
+ * skipped: if the bot was down at 09:00 it catches up until 21:00, never later.
+ */
+export const REMINDER_CATCH_UP_UNTIL_HOUR = 21;
+const CATCH_UP_MS = (REMINDER_CATCH_UP_UNTIL_HOUR - REMINDER_HOUR) * 3_600_000;
+
+/** Last moment a reminder due at `at` may still be sent (21:00 Addis the same day). */
+export function reminderDeadline(at: number): number {
+  return at + CATCH_UP_MS;
+}
+
 /** "ከጠዋቱ 3:00" */
 export const REMINDER_TIME_LABEL = ethiopianTimeLabel(REMINDER_HOUR);
 

@@ -25,7 +25,8 @@ import {
   welcomeMessage,
   type WelcomeNotice,
 } from "./messages";
-import { encodeCallback, parseCallback, pickerPage, toggleSelection, type Button, type Selection } from "./picker";
+import { toInlineKeyboard } from "./keyboard";
+import { encodeCallback, parseCallback, pickerPage, toggleSelection, type Selection } from "./picker";
 import {
   deactivate,
   findSubscriber,
@@ -45,10 +46,6 @@ const EMPTY_SELECTION: Selection = { all: false, ids: new Set() };
 function userOf(ctx: Context): TelegramUser {
   if (!ctx.from || !ctx.chat) throw new Error("Update without a user or chat");
   return { id: ctx.from.id, chatId: ctx.chat.id, firstName: ctx.from.first_name, username: ctx.from.username };
-}
-
-function toKeyboard(rows: Button[][]): InlineKeyboard {
-  return InlineKeyboard.from(rows.map((row) => row.map((b) => InlineKeyboard.text(b.text, b.data))));
 }
 
 /** A short description of an update for the log (commands and buttons only, never message text). */
@@ -124,7 +121,7 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
     }
 
     const text = upcoming.length > 0 ? pickerText(selection) : NO_UPCOMING;
-    const markup = upcoming.length > 0 ? toKeyboard(pickerPage(upcoming, selection, page).rows) : undefined;
+    const markup = upcoming.length > 0 ? toInlineKeyboard(pickerPage(upcoming, selection, page).rows) : undefined;
 
     if (mode === "send") {
       await ctx.reply(text, { ...HTML, reply_markup: markup });

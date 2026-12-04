@@ -8,6 +8,25 @@ export interface BotConfig {
   webAppSkipReason: string | null;
   /** NEXT_PUBLIC_BOT_USERNAME, the bot the web app links to (checked against the real one at startup) */
   expectedUsername: string | null;
+  /** ADMIN_CHAT_IDS: chats that get run summaries and error alerts */
+  adminChatIds: number[];
+  /** Entries of ADMIN_CHAT_IDS that are not chat ids (logged at startup) */
+  invalidAdminChatIds: string[];
+}
+
+/** "123, -1001234" → [123, -1001234]. Chat ids are integers (negative for groups). */
+export function parseAdminChatIds(raw: string | undefined): { ids: number[]; invalid: string[] } {
+  const ids: number[] = [];
+  const invalid: string[] = [];
+  for (const part of (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    if (/^-?\d{1,16}$/.test(part)) {
+      const id = Number(part);
+      if (!ids.includes(id)) ids.push(id);
+    } else {
+      invalid.push(part);
+    }
+  }
+  return { ids, invalid };
 }
 
 export class ConfigError extends Error {}
@@ -27,7 +46,8 @@ export function readConfig(env: Record<string, string | undefined>): BotConfig {
 
   const expectedUsername = env.NEXT_PUBLIC_BOT_USERNAME?.trim().replace(/^@/, "") || null;
   const rawUrl = env.WEBAPP_URL?.trim() ?? "";
-  const base = { token, expectedUsername };
+  const admins = parseAdminChatIds(env.ADMIN_CHAT_IDS);
+  const base = { token, expectedUsername, adminChatIds: admins.ids, invalidAdminChatIds: admins.invalid };
 
   if (!rawUrl) return { ...base, webAppUrl: null, webAppSkipReason: "WEBAPP_URL is not set" };
   let url: URL;

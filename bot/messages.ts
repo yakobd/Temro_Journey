@@ -16,7 +16,14 @@ import {
 import { eventTimeText, eventVenueText } from "../src/lib/event-display";
 import type { JubileeEvent } from "../src/lib/events";
 import { gz } from "../src/lib/geez";
-import { REMINDER_OFFSET_LABELS, REMINDER_TIME_LABEL, reminderPlan, type PlannedReminder } from "../src/lib/reminders";
+import { encodeCallback } from "./picker";
+import {
+  REMINDER_OFFSET_LABELS,
+  REMINDER_TIME_LABEL,
+  reminderPlan,
+  type PlannedReminder,
+  type ReminderOffsetDays,
+} from "../src/lib/reminders";
 
 export const BUTTONS = {
   all: "ሁሉንም መርሐግብሮች አስታውሰኝ",
@@ -195,3 +202,57 @@ export const HELP_MESSAGE = [
 ].join("\n");
 
 export const ERROR_MESSAGE = "ይቅርታ፣ ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።";
+
+// ---------------------------------------------------------------------------
+// Reminders (milestone 5)
+
+export const REMINDER_HEADERS: Record<ReminderOffsetDays, string> = {
+  14: "ሁለት ሳምንት ቀረው",
+  7: "አንድ ሳምንት ቀረው",
+  3: "ሦስት ቀን ቀረው",
+};
+
+/** Closing line, in the style of the posters. */
+export const INVITATION = "በዕለቱ ተገኝታችኹ የበረከቱ ተሳታፊ እንድትኾኑ ኹላችኹም በእግዚአብሔር ስም ተጋብዛችኋል።";
+
+export const REMINDER_BUTTON_OTHERS = "ሌሎች መርሐግብሮች";
+
+/** The reminder itself: header by offset, the program's details, the invitation. */
+export function reminderMessage(e: JubileeEvent, offsetDays: ReminderOffsetDays): string {
+  return [`⏰ <b>${REMINDER_HEADERS[offsetDays]}</b>`, "", eventDetails(e), "", INVITATION].join("\n");
+}
+
+export type KeyButton = { text: string; data: string } | { text: string; webAppUrl: string };
+
+/** Buttons under a reminder: open the map (only with an https web app) and the program picker. */
+export function reminderButtons(webAppUrl: string | null): KeyButton[][] {
+  const rows: KeyButton[][] = [];
+  if (webAppUrl) rows.push([{ text: BUTTONS.map, webAppUrl }]);
+  rows.push([{ text: REMINDER_BUTTON_OTHERS, data: encodeCallback({ type: "pick" }) }]);
+  return rows;
+}
+
+export interface RunCounts {
+  sent: number;
+  /** Past the 21:00 deadline, never sent */
+  skipped: number;
+  /** Will be retried on the next run, or (permanent errors) not at all */
+  failed: number;
+  /** Blocked the bot or deleted their account; set inactive */
+  newlyInactive: number;
+}
+
+/** One line for the admins after a run (plain text). */
+export function adminSummary(counts: RunCounts, now: number): string {
+  const { hour, minute } = toAddis(now);
+  return (
+    `📬 ማሳሰቢያዎች (${formatEthiopianWeekdayMonthDay(now)} ${ethiopianTimeLabel(hour, minute)})፦ ` +
+    `${counts.sent} ተልኳል፣ ${counts.skipped} ጊዜው አልፎ ቀርቷል፣ ${counts.failed} አልተሳካም፣ ` +
+    `${counts.newlyInactive} ተጠቃሚ botኡን አቁመዋል።`
+  );
+}
+
+/** Alert for the admins when a run fails unexpectedly (plain text). */
+export function adminError(message: string): string {
+  return `⚠️ ማሳሰቢያዎችን በመላክ ላይ ያልተጠበቀ ስህተት ተፈጥሯል፦ ${message.slice(0, 500)}`;
+}
