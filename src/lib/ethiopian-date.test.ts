@@ -107,16 +107,24 @@ describe("display formats", () => {
 });
 
 describe("Ethiopian clock", () => {
-  it("subtracts six hours", () => {
-    expect(ethiopianTimeLabel(9, 30)).toBe("3:30 ጠዋት");
-    expect(ethiopianTimeLabelFromHhmm("09:30")).toBe("3:30 ጠዋት");
-    expect(toEthiopianTime(6)).toEqual({ hour: 12, minute: 0, part: "ጠዋት" });
-    expect(toEthiopianTime(7)).toEqual({ hour: 1, minute: 0, part: "ጠዋት" });
-    expect(toEthiopianTime(12)).toEqual({ hour: 6, minute: 0, part: "ከሰዓት" });
-    expect(toEthiopianTime(15, 5)).toEqual({ hour: 9, minute: 5, part: "ከሰዓት" });
-    expect(toEthiopianTime(18)).toEqual({ hour: 12, minute: 0, part: "ምሽት" });
-    expect(toEthiopianTime(0)).toEqual({ hour: 6, minute: 0, part: "ሌሊት" });
-    expect(toEthiopianTime(5, 59)).toEqual({ hour: 11, minute: 59, part: "ሌሊት" });
+  it("uses the committee's prefix form", () => {
+    expect(ethiopianTimeLabel(9, 30)).toBe("ከጠዋቱ 3:30");
+    expect(ethiopianTimeLabelFromHhmm("09:30")).toBe("ከጠዋቱ 3:30");
+    expect(ethiopianTimeLabel(14)).toBe("ከቀኑ 8:00");
+    expect(ethiopianTimeLabel(19)).toBe("ከምሽቱ 1:00");
+    expect(ethiopianTimeLabel(5)).toBe("ከሌሊቱ 11:00");
+  });
+
+  it("subtracts six hours and picks the day part", () => {
+    expect(toEthiopianTime(6)).toEqual({ hour: 12, minute: 0, part: "ከጠዋቱ" });
+    expect(toEthiopianTime(7)).toEqual({ hour: 1, minute: 0, part: "ከጠዋቱ" });
+    expect(toEthiopianTime(11, 59)).toEqual({ hour: 5, minute: 59, part: "ከጠዋቱ" });
+    expect(toEthiopianTime(12)).toEqual({ hour: 6, minute: 0, part: "ከቀኑ" });
+    expect(toEthiopianTime(15, 5)).toEqual({ hour: 9, minute: 5, part: "ከቀኑ" });
+    expect(toEthiopianTime(18)).toEqual({ hour: 12, minute: 0, part: "ከምሽቱ" });
+    expect(toEthiopianTime(23, 30)).toEqual({ hour: 5, minute: 30, part: "ከምሽቱ" });
+    expect(toEthiopianTime(0)).toEqual({ hour: 6, minute: 0, part: "ከሌሊቱ" });
+    expect(toEthiopianTime(5, 59)).toEqual({ hour: 11, minute: 59, part: "ከሌሊቱ" });
   });
 
   it("rejects bad input", () => {

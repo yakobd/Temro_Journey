@@ -1,0 +1,94 @@
+// Database schema for the Temro 80 journey map.
+// Timestamps are real instants (timestamptz); convert to Ethiopian dates and times only for display.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// The connection URL lives in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+/// One jubilee program (a stop on the map).
+model Event {
+  id                 Int      @id @default(autoincrement())
+  slug               String   @unique
+  /// 1-based stop number on the route
+  order              Int
+  title              String
+  shortTitle         String
+  /// Start instant. 09:30 Addis (06:30 UTC) is a placeholder unless startTimeConfirmed.
+  startsAt           DateTime @db.Timestamptz(3)
+  startTimeConfirmed Boolean  @default(false)
+  /// Ethiopian-clock wording shown when the time is confirmed, e.g. "ከጠዋቱ 3:30 ጀምሮ"
+  timeLabel          String?
+  venue              String?
+  topic              String?
+  topicSubtitle      String?
+  speakerTitle       String?
+  speakerName        String?
+  /// Path under /public, e.g. "/images/aba-hailegabriel.jpg"
+  speakerPhoto       String?
+  /// Sub-programs, e.g. "ሀ) የሕፃናት መርሐግብር"
+  parts              String[]
+  isFinale           Boolean  @default(false)
+  /// Internal note for the committee; never shown on the site
+  note               String?
+  published          Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  subscriptions Subscription[]
+  reminderLogs  ReminderLog[]
+
+  @@index([published, startsAt])
+}
+
+/// A Telegram user who asked for reminders.
+model Subscriber {
+  id             Int      @id @default(autoincrement())
+  telegramUserId BigInt   @unique
+  chatId         BigInt
+  firstName      String
+  username       String?
+  /// Remind about every program, not only the ones in Subscription
+  subscribedAll  Boolean  @default(false)
+  /// False after /stop
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  subscriptions Subscription[]
+  reminderLogs  ReminderLog[]
+}
+
+/// A subscriber's reminder request for one program.
+model Subscription {
+  subscriberId Int
+  eventId      Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([subscriberId, eventId])
+  @@index([eventId])
+}
+
+/// One reminder sent: each (subscriber, event, offset) at most once.
+/// offsetDays is 14, 7 or 3 (enforced by a CHECK constraint in the migration).
+model ReminderLog {
+  id           Int      @id @default(autoincrement())
+  subscriberId Int
+  eventId      Int
+  offsetDays   Int
+  sentAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriberId, eventId, offsetDays])
+  @@index([eventId])
+}

@@ -1,0 +1,25 @@
+# Local development database. Start with `npm run db:up`.
+# Host port 5433 so it does not clash with a Postgres already running on 5432.
+# If 5433 is taken too, set DB_PORT in .env (Compose reads it) and use the same port in DATABASE_URL.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: temro80-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: temro
+      POSTGRES_PASSWORD: temro
+      POSTGRES_DB: temro80
+      TZ: Africa/Addis_Ababa
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - temro80-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temro -d temro80"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  temro80-pgdata:

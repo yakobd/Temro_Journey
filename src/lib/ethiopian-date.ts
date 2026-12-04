@@ -224,10 +224,10 @@ export function formatGregorianShort(instant: number): string {
 // Ethiopian clock
 
 /**
- * Part of the day as it is said with the Ethiopian clock.
- * Western 06:00–11:59 ጠዋት, 12:00–17:59 ከሰዓት, 18:00–23:59 ምሽት, 00:00–05:59 ሌሊት.
+ * Part of the day, in the prefix form the committee uses ("ከጠዋቱ 3:30").
+ * Western 06:00–11:59 ከጠዋቱ, 12:00–17:59 ከቀኑ, 18:00–23:59 ከምሽቱ, 00:00–05:59 ከሌሊቱ.
  */
-export type EthiopianDayPart = "ጠዋት" | "ከሰዓት" | "ምሽት" | "ሌሊት";
+export type EthiopianDayPart = "ከጠዋቱ" | "ከቀኑ" | "ከምሽቱ" | "ከሌሊቱ";
 
 export interface EthiopianTime {
   /** 1–12 */
@@ -247,22 +247,22 @@ export function toEthiopianTime(westernHour: number, minute = 0): EthiopianTime 
   const h12 = (((westernHour - 6) % 12) + 12) % 12;
   const part: EthiopianDayPart =
     westernHour >= 6 && westernHour < 12
-      ? "ጠዋት"
+      ? "ከጠዋቱ"
       : westernHour >= 12 && westernHour < 18
-        ? "ከሰዓት"
+        ? "ከቀኑ"
         : westernHour >= 18
-          ? "ምሽት"
-          : "ሌሊት";
+          ? "ከምሽቱ"
+          : "ከሌሊቱ";
   return { hour: h12 === 0 ? 12 : h12, minute, part };
 }
 
-/** "3:30 ጠዋት" for Western "09:30". */
+/** "ከጠዋቱ 3:30" for Western 09:30. */
 export function ethiopianTimeLabel(westernHour: number, minute = 0): string {
   const t = toEthiopianTime(westernHour, minute);
-  return `${t.hour}:${String(t.minute).padStart(2, "0")} ${t.part}`;
+  return `${t.part} ${t.hour}:${String(t.minute).padStart(2, "0")}`;
 }
 
-/** "3:30 ጠዋት" from a "HH:MM" string. */
+/** "ከጠዋቱ 3:30" from a "HH:MM" string. */
 export function ethiopianTimeLabelFromHhmm(hhmm: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
   if (!m) throw new Error(`Expected HH:MM, got "${hhmm}"`);

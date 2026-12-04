@@ -7,10 +7,9 @@ import { CalendarIcon, ClockIcon, PlaceIcon } from "./icons";
 import shared from "./shared.module.css";
 import styles from "./EventPopup.module.css";
 
-// TODO(open question): times and venues are only confirmed for program 2. Until then the
-// prototype's wording is kept: "time to be announced", and the monastery as the venue.
+// Shown until the committee confirms a program's time or venue.
 const TIME_TBA = "ሰዓቱ በቅርቡ ይገለጻል";
-const DEFAULT_VENUE = "ምስካየ ኅዙናን መድኃኔዓለም ገዳም";
+const VENUE_TBA = "ቦታው በቅርቡ ይገለጻል";
 
 interface Props {
   event: JubileeEvent;
@@ -108,7 +107,7 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </span>
             <div>
               <small>ቦታ</small>
-              <b>{e.venue ?? DEFAULT_VENUE}</b>
+              <b>{e.venue ?? VENUE_TBA}</b>
             </div>
           </div>
         </div>
