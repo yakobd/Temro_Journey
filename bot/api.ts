@@ -15,6 +15,10 @@ export const MAX_MESSAGES_PER_SECOND = 25;
  * transformer first, so every retry goes through the throttler again.
  * Retries are bounded: a send that keeps failing is handed back to the
  * reminder run, which releases its claim so the next run tries again.
+ * Network errors (HttpError) are handed back at once: auto-retry would
+ * otherwise retry them forever, and a reminder run (or a shutdown waiting for
+ * it) could hang for as long as the network is down. Polling has its own
+ * retry loop for them.
  */
 export function configureApi(api: Api): void {
   api.config.use(
@@ -26,7 +30,7 @@ export function configureApi(api: Api): void {
       },
     }),
   );
-  api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
+  api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60, rethrowHttpErrors: true }));
 }
 
 export type SendFailure =

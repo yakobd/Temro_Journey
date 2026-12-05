@@ -21,36 +21,71 @@ export interface SchedulerOptions {
   api: Api;
   webAppUrl: string | null;
   adminChatIds: readonly number[];
+  /** Replaces runReminders in tests. */
+  run?: typeof runReminders;
 }
+
+/** How long a shutdown waits for a reminder run in progress (PM2's kill_timeout is a little longer). */
+export const SHUTDOWN_GRACE_MS = 30_000;
+/** Part of the grace period kept for cancelling sends and releasing their claims. */
+export const ABORT_RESERVE_MS = 5_000;
+
+export type StopResult = "idle" | "finished" | "cancelled" | "timed out";
 
 export interface ReminderScheduler {
-  /** Start a run now unless one is going; resolves when that run is done. */
+  /** Start a run now unless one is going (or the scheduler is stopping); resolves when that run is done. */
   runNow(reason: string): Promise<void>;
-  /** Stop the cron jobs and wait for a run in progress. */
-  stop(): Promise<void>;
+  /**
+   * Stop the cron jobs and let a run in progress finish: it claims nothing new
+   * and completes the sends it has claimed. After graceMs − ABORT_RESERVE_MS,
+   * sends still in flight are cancelled (their claims released); after graceMs
+   * it gives up waiting.
+   */
+  stop(graceMs?: number): Promise<StopResult>;
 }
 
-export function startReminderScheduler({ db, api, webAppUrl, adminChatIds }: SchedulerOptions): ReminderScheduler {
+const sleep = (ms: number) => new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), ms).unref());
+
+export function startReminderScheduler({
+  db,
+  api,
+  webAppUrl,
+  adminChatIds,
+  run = runReminders,
+}: SchedulerOptions): ReminderScheduler {
   let current: Promise<void> | null = null;
+  const stopClaiming = new AbortController();
+  const abortSends = new AbortController();
 
   const runNow = (reason: string): Promise<void> => {
+    if (stopClaiming.signal.aborted) {
+      log.info(`Reminder run (${reason}) skipped: shutting down.`);
+      return current ?? Promise.resolve();
+    }
     if (current) {
       log.info(`Reminder run (${reason}) skipped: the previous run is still going.`);
       return current;
     }
     current = (async () => {
       try {
-        const r = await runReminders({ db, api, webAppUrl });
+        const r = await run({
+          db,
+          api,
+          webAppUrl,
+          stopClaiming: stopClaiming.signal,
+          abortSends: abortSends.signal,
+        });
         log.info(
           `Reminder run (${reason}): ${r.due} due, ${r.sent} sent, ${r.skipped} skipped, ${r.failed} failed, ` +
-            `${r.newlyInactive} newly inactive${r.alreadyClaimed ? `, ${r.alreadyClaimed} already claimed` : ""}.`,
+            `${r.newlyInactive} newly inactive${r.alreadyClaimed ? `, ${r.alreadyClaimed} already claimed` : ""}` +
+            `${r.notStarted ? `, ${r.notStarted} left for the next run (shutting down)` : ""}.`,
         );
         if (r.sent + r.skipped + r.failed + r.newlyInactive > 0) {
-          await notifyAdmins(api, adminChatIds, adminSummary(r, r.now));
+          await notifyAdmins(api, adminChatIds, adminSummary(r, r.now), abortSends.signal);
         }
       } catch (err) {
         log.error(`Reminder run (${reason}) failed:`, err);
-        await notifyAdmins(api, adminChatIds, adminError(err instanceof Error ? err.message : String(err)));
+        await notifyAdmins(api, adminChatIds, adminError(err instanceof Error ? err.message : String(err)), abortSends.signal);
       } finally {
         current = null;
       }
@@ -65,9 +100,20 @@ export function startReminderScheduler({ db, api, webAppUrl, adminChatIds }: Sch
 
   return {
     runNow,
-    async stop() {
+    async stop(graceMs = SHUTDOWN_GRACE_MS) {
+      stopClaiming.abort();
       for (const task of tasks) await task.stop();
-      if (current) await current;
+      const running = current;
+      if (!running) return "idle";
+
+      log.info(`Waiting for the reminder run in progress (up to ${Math.round(graceMs / 1000)} s)...`);
+      const softMs = Math.max(0, graceMs - ABORT_RESERVE_MS);
+      if ((await Promise.race([running, sleep(softMs)])) !== "timeout") return "finished";
+
+      log.warn("The reminder run is still sending: cancelling the sends in flight (their claims are released).");
+      abortSends.abort();
+      if ((await Promise.race([running, sleep(graceMs - softMs)])) !== "timeout") return "cancelled";
+      return "timed out";
     },
   };
 }

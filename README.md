@@ -158,3 +158,7 @@ npm run reminders:test -- --event yaredawi-zema --offset 7
 ```
 
 The `--` is needed in Git Bash. PowerShell drops it, so there use the short forms: `npm run reminders:preview 2026-12-13T09:00:00+03:00` and `npm run reminders:test yaredawi-zema 7`.
+
+## Deployment
+
+The server setup (Hostinger VPS, PM2, Nginx, Cloudflare), updates, rollback, backups and editing programs in production are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.

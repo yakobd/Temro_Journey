@@ -31,6 +31,14 @@ export function parseAdminChatIds(raw: string | undefined): { ids: number[]; inv
 
 export class ConfigError extends Error {}
 
+/**
+ * Guard against deploying the dev bot: in production (NODE_ENV=production)
+ * the token must not belong to a bot whose username ends in "dev_bot".
+ */
+export function isDevBotInProduction(nodeEnv: string | undefined, username: string): boolean {
+  return nodeEnv === "production" && username.toLowerCase().endsWith("dev_bot");
+}
+
 const TOKEN_RE = /^\d+:[A-Za-z0-9_-]{30,}$/;
 
 export function readConfig(env: Record<string, string | undefined>): BotConfig {

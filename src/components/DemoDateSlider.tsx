@@ -1,8 +1,13 @@
 import { ethiopianDateAt, formatEthiopianMonthDay, formatGregorianShort } from "@/lib/ethiopian-date";
 import styles from "./DemoDateSlider.module.css";
 
-/** Only rendered when NEXT_PUBLIC_DEMO_MODE=true (read at build time). */
-export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+/**
+ * Only rendered when NEXT_PUBLIC_DEMO_MODE=true in development (`next dev`).
+ * Never in a production build, whatever the flag says: `next build` sets
+ * NODE_ENV to "production" and inlines both values, so this is the constant
+ * `false` there and the slider is left out of the bundle altogether.
+ */
+export const DEMO_MODE = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 interface Props {
   /** Days added to the real date. */

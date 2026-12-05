@@ -1,10 +1,14 @@
 /**
  * Telegram bot process (long polling). Run from the project root:
  *   npm run bot:dev     (restarts when files change)
- *   npm run bot:start   (production, under PM2 in milestone 7)
+ *   npm run bot:start   (production: PM2 runs it from deploy/ecosystem.config.cjs)
  *
  * Only one process may poll with a given token. Use a separate dev bot locally.
  * The same process sends the reminders (bot/scheduler.ts).
+ *
+ * On SIGINT/SIGTERM (Ctrl+C, pm2 restart/reload/stop) it stops polling and
+ * waits up to 30 seconds for a reminder run in progress, so a restart never
+ * loses a claimed reminder (see SHUTDOWN_GRACE_MS and runReminders).
  */
 
 import "./env";
@@ -12,11 +16,21 @@ import "./env";
 import { GrammyError } from "grammy";
 import { getPrisma } from "../src/lib/db";
 import { configureApi } from "./api";
-import { ConfigError, readConfig, type BotConfig } from "./config";
+import { ConfigError, isDevBotInProduction, readConfig, type BotConfig } from "./config";
 import { createBot } from "./handlers";
 import { log } from "./log";
 import { BUTTONS, COMMANDS } from "./messages";
-import { startReminderScheduler } from "./scheduler";
+import { SHUTDOWN_GRACE_MS, startReminderScheduler } from "./scheduler";
+
+/** Exit even if something in the shutdown hangs (PM2's kill_timeout is longer still). */
+const SHUTDOWN_HARD_LIMIT_MS = SHUTDOWN_GRACE_MS + 3_000;
+
+/**
+ * Exit code for settings that a restart cannot fix (missing or rejected token,
+ * dev bot in production). PM2 does not restart on it (stop_exit_codes in
+ * deploy/ecosystem.config.cjs), so the error stays at the end of the log.
+ */
+const EXIT_CONFIG = 78;
 
 function loadConfig(): BotConfig {
   try {
@@ -24,7 +38,7 @@ function loadConfig(): BotConfig {
   } catch (err) {
     if (err instanceof ConfigError) {
       log.error(err.message);
-      process.exit(1);
+      process.exit(EXIT_CONFIG);
     }
     throw err;
   }
@@ -48,6 +62,14 @@ async function main() {
   await bot.init();
   const username = bot.botInfo.username ?? String(bot.botInfo.id);
   log.info(`Signed in as @${username}.`);
+  if (isDevBotInProduction(process.env.NODE_ENV, username)) {
+    log.error(
+      `Refusing to start: NODE_ENV is "production" but this token belongs to the dev bot @${username}. ` +
+        "Put the real bot's token in TELEGRAM_BOT_TOKEN (and its username in NEXT_PUBLIC_BOT_USERNAME).",
+    );
+    await db.$disconnect();
+    process.exit(EXIT_CONFIG);
+  }
   if (config.expectedUsername && config.expectedUsername.toLowerCase() !== username.toLowerCase()) {
     log.warn(
       `NEXT_PUBLIC_BOT_USERNAME is "${config.expectedUsername}" but this token belongs to @${username}: the web app's reminder links open a different bot.`,
@@ -83,11 +105,22 @@ async function main() {
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
-    log.info(`${signal} received, stopping.`);
-    await scheduler.stop();
-    await bot.stop();
+    log.info(`${signal} received, shutting down.`);
+    setTimeout(() => {
+      log.error(`Shutdown took longer than ${SHUTDOWN_HARD_LIMIT_MS / 1000} s; exiting anyway.`);
+      process.exit(1);
+    }, SHUTDOWN_HARD_LIMIT_MS).unref();
+
+    // Stop polling and let the reminder run finish, side by side. The scheduler stops
+    // claiming new reminders at once, before anything else is awaited.
+    const [, reminders] = await Promise.all([
+      bot.stop().catch((err: unknown) => log.warn("Stopping polling failed:", String(err))),
+      scheduler.stop(),
+    ]);
+    if (reminders !== "idle") log.info(`Reminder run at shutdown: ${reminders}.`);
     await db.$disconnect();
-    process.exit(0);
+    log.info("Stopped.");
+    process.exit(reminders === "timed out" ? 1 : 0);
   };
   process.once("SIGINT", () => void shutdown("SIGINT"));
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
@@ -107,6 +140,7 @@ main().catch((err: unknown) => {
     );
   } else if (err instanceof GrammyError && err.error_code === 401) {
     log.error("Telegram rejected TELEGRAM_BOT_TOKEN (401 Unauthorized). Check the token from @BotFather.");
+    process.exit(EXIT_CONFIG);
   } else {
     log.error("Bot stopped:", err);
   }

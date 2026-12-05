@@ -6,6 +6,13 @@
  * unique (subscriber, event, offset) constraint decides who sends. If the
  * send fails for a temporary reason the claim is deleted so the next run
  * retries; if the user blocked the bot, they are set inactive and the claim stays.
+ *
+ * Shutdown: once `stopClaiming` is aborted, no new reminder is claimed (the
+ * next run, e.g. at startup after a restart, picks them up), and the sends
+ * already claimed finish normally. If they take too long, `abortSends` cancels
+ * them; a cancelled send counts as a temporary failure, so its claim is
+ * released and the reminder is sent on the next run. A claimed reminder is
+ * therefore never lost; at worst, a send cut off mid-request is delivered twice.
  */
 
 import type { Api } from "grammy";
@@ -16,6 +23,9 @@ import { dueReminders, type DueReminder, type DueResult } from "./due";
 import { toInlineKeyboard } from "./keyboard";
 import { log } from "./log";
 import { reminderButtons, reminderMessage, type RunCounts } from "./messages";
+
+/** grammY types its signal with the abort-controller shim; a standard AbortSignal works at runtime. */
+type ApiSignal = Parameters<Api["sendMessage"]>[3];
 
 /** Sends in flight at once; the throttler sets the actual pace. */
 const SEND_CONCURRENCY = 10;
@@ -80,6 +90,8 @@ export interface RunResult extends RunCounts {
   due: number;
   /** Already claimed by another run (should not happen with one bot process) */
   alreadyClaimed: number;
+  /** Not claimed because the bot is shutting down; the next run sends them */
+  notStarted: number;
 }
 
 export interface RunOptions {
@@ -87,21 +99,48 @@ export interface RunOptions {
   api: Api;
   webAppUrl: string | null;
   now?: number;
+  /** Aborted when the bot is shutting down: claim nothing new, finish what is claimed. */
+  stopClaiming?: AbortSignal;
+  /** Aborted when the shutdown cannot wait any longer: cancel sends in flight (their claims are released). */
+  abortSends?: AbortSignal;
+  /** Sends in flight at once (tests use 1). */
+  concurrency?: number;
 }
 
-export async function runReminders({ db, api, webAppUrl, now = Date.now() }: RunOptions): Promise<RunResult> {
+export async function runReminders({
+  db,
+  api,
+  webAppUrl,
+  now = Date.now(),
+  stopClaiming,
+  abortSends,
+  concurrency = SEND_CONCURRENCY,
+}: RunOptions): Promise<RunResult> {
   const data = await findDueReminders(db, now);
   const { due, missed } = data.result;
-  const counts: RunResult = { now, due: due.length, sent: 0, skipped: missed.length, failed: 0, newlyInactive: 0, alreadyClaimed: 0 };
+  const counts: RunResult = {
+    now,
+    due: due.length,
+    sent: 0,
+    skipped: missed.length,
+    failed: 0,
+    newlyInactive: 0,
+    alreadyClaimed: 0,
+    notStarted: 0,
+  };
   const unreachable = new Set<number>();
   const keyboard = toInlineKeyboard(reminderButtons(webAppUrl));
 
   for (const m of missed) log.warn(`Skipped, past the 21:00 deadline: ${describeReminder(m, data)}`);
 
-  await forEachLimited(due, SEND_CONCURRENCY, async (r) => {
+  await forEachLimited(due, concurrency, async (r) => {
     const event = data.events.get(r.eventId)!;
     const subscriber = data.subscribers.get(r.subscriberId)!;
     if (unreachable.has(subscriber.id)) return;
+    if (stopClaiming?.aborted) {
+      counts.notStarted++;
+      return;
+    }
 
     let claimId: number;
     try {
@@ -119,11 +158,12 @@ export async function runReminders({ db, api, webAppUrl, now = Date.now() }: Run
     }
 
     try {
-      await api.sendMessage(Number(subscriber.chatId), reminderMessage(event.jubilee, r.offsetDays), {
-        parse_mode: "HTML",
-        reply_markup: keyboard,
-        link_preview_options: { is_disabled: true },
-      });
+      await api.sendMessage(
+        Number(subscriber.chatId),
+        reminderMessage(event.jubilee, r.offsetDays),
+        { parse_mode: "HTML", reply_markup: keyboard, link_preview_options: { is_disabled: true } },
+        abortSends as ApiSignal,
+      );
       counts.sent++;
       log.info(`Sent: ${describeReminder(r, data)}`);
     } catch (err) {
@@ -144,14 +184,21 @@ export async function runReminders({ db, api, webAppUrl, now = Date.now() }: Run
     }
   });
 
+  if (counts.notStarted > 0) log.warn(`Shutting down: ${counts.notStarted} reminders left for the next run.`);
   return counts;
 }
 
 /** Send a plain-text message to every admin chat; failures are logged, never thrown. */
-export async function notifyAdmins(api: Api, adminChatIds: readonly number[], text: string): Promise<void> {
+export async function notifyAdmins(
+  api: Api,
+  adminChatIds: readonly number[],
+  text: string,
+  signal?: AbortSignal,
+): Promise<void> {
   for (const chatId of adminChatIds) {
+    if (signal?.aborted) return;
     try {
-      await api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } });
+      await api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true } }, signal as ApiSignal);
     } catch (err) {
       log.error(`Could not notify admin chat ${chatId}:`, String(err));
     }

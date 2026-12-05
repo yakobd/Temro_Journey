@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseAdminChatIds, readConfig } from "./config";
+import { ConfigError, isDevBotInProduction, parseAdminChatIds, readConfig } from "./config";
+
+describe("isDevBotInProduction", () => {
+  it("refuses a ...dev_bot username in production, in any letter case", () => {
+    expect(isDevBotInProduction("production", "temro_80th_anniversary_dev_bot")).toBe(true);
+    expect(isDevBotInProduction("production", "Temro80_Dev_Bot")).toBe(true);
+  });
+
+  it("allows the real bot in production, and any bot elsewhere", () => {
+    expect(isDevBotInProduction("production", "temro80_bot")).toBe(false);
+    expect(isDevBotInProduction("production", "devbot_helper_bot")).toBe(false);
+    expect(isDevBotInProduction("development", "temro_80th_anniversary_dev_bot")).toBe(false);
+    expect(isDevBotInProduction(undefined, "temro_80th_anniversary_dev_bot")).toBe(false);
+  });
+});
 
 describe("parseAdminChatIds", () => {
   it("reads comma-separated ids, including negative group ids", () => {
