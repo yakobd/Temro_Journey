@@ -42,6 +42,15 @@
 
 .rl b {
   white-space: nowrap;
+  text-align: right;
+}
+
+/* Send time under the date (the evening-before reminder is at a different hour). */
+.rl b small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .rl .gone {

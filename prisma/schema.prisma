@@ -80,7 +80,7 @@ model Subscription {
 }
 
 /// One reminder sent: each (subscriber, event, offset) at most once.
-/// offsetDays is 14, 7 or 3 (enforced by a CHECK constraint in the migration).
+/// offsetDays is 14, 7, 3 or 1 (enforced by a CHECK constraint in the migrations).
 model ReminderLog {
   id           Int      @id @default(autoincrement())
   subscriberId Int

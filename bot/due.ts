@@ -4,8 +4,8 @@
  *
  * A reminder (subscriber, event, offset) is due at `now` when:
  *  - the event is published, and the subscriber is active;
- *  - its send time (reminderSchedule: 09:00 Addis, offset days before) has come,
- *    and the 21:00 catch-up deadline that day has not passed;
+ *  - its send time (reminderSchedule: 09:00 Addis 14, 7 and 3 days before, and
+ *    18:00 the evening before) has come, *    and the 21:00 catch-up deadline that day has not passed;
  *  - the subscriber asked for it before the send time: a Subscription created
  *    earlier, or subscribedAll turned on earlier. This uses reminderPlan, the
  *    same function the bot uses to promise dates, so promises and sends agree;

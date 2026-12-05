@@ -1,6 +1,6 @@
 import { formatEthiopianWeekdayMonthDay } from "@/lib/ethiopian-date";
 import type { JubileeEvent } from "@/lib/events";
-import { REMINDER_OFFSET_LABELS, REMINDER_TIME_LABEL, reminderPlan, reminderSchedule } from "@/lib/reminders";
+import { REMINDER_OFFSET_LABELS, reminderPlan, reminderSchedule, reminderTimeLabel } from "@/lib/reminders";
 import { START_ALL, botStartLink, eventStartPayload } from "@/lib/start-payload";
 import { openTelegramLink } from "@/lib/telegram-webapp";
 import shared from "./shared.module.css";
@@ -32,11 +32,11 @@ export function ReminderDialog({ mode, event, now, onClose }: Props) {
       }}
     >
       <div className={styles.rc} role="dialog" aria-modal="true" aria-labelledby="reminder-title">
-        <h3 id="reminder-title">በTelegram እናስታውስዎታለን</h3>
+        <h3 id="reminder-title">በቴሌግራም እናስታውስዎታለን</h3>
         <p className={`${shared.note} ${styles.intro}`}>
           {mode === "all"
-            ? `ለሁሉም መርሐግብሮች ማሳሰቢያዎች በTelegram bot በኩል ${REMINDER_TIME_LABEL} ላይ ይላኩልዎታል። የሚቀጥሉት ማሳሰቢያዎች ለ«${event.title}»፦`
-            : `ለ«${event.title}» ማሳሰቢያዎች በTelegram bot በኩል ${REMINDER_TIME_LABEL} ላይ ይላኩልዎታል፦`}
+            ? `ለሁሉም መርሐግብሮች ማሳሰቢያዎች በቴሌግራም ይላኩልዎታል። የሚቀጥሉት ማሳሰቢያዎች ለ«${event.title}»፦`
+            : `ለ«${event.title}» ማሳሰቢያዎች በቴሌግራም ይላኩልዎታል፦`}
         </p>
         <div className={styles.rl}>
           {reminderSchedule(event).map(({ offsetDays, at }) => {
@@ -47,13 +47,14 @@ export function ReminderDialog({ mode, event, now, onClose }: Props) {
                 <b>
                   {formatEthiopianWeekdayMonthDay(at)}
                   {gone && " · አልፏል"}
+                  <small>{reminderTimeLabel(offsetDays)}</small>
                 </b>
               </div>
             );
           })}
         </div>
         {mode === "event" && due.size === 0 && (
-          <p className={`${shared.note} ${styles.after}`}>መርሐግብሩ ስለቀረበ ለዚህ መርሐግብር የሚላክ ማሳሰቢያ የለም።</p>
+          <p className={`${shared.note} ${styles.after}`}>ጊዜው በጣም ስለተቃረበ ለዚህ መርሐግብር የሚላክ ማሳሰቢያ የለም።</p>
         )}
 
         {link ? (
@@ -67,15 +68,16 @@ export function ReminderDialog({ mode, event, now, onClose }: Props) {
               if (openTelegramLink(link)) e.preventDefault();
             }}
           >
-            Telegram ላይ ይመዝገቡ
+            በቴሌግራም ይመዝገቡ
           </a>
         ) : (
           <button type="button" className={`${shared.pbtn} ${styles.disabled}`} disabled>
-            Telegram ላይ ይመዝገቡ
+            በቴሌግራም ይመዝገቡ
           </button>
         )}
         <p className={`${shared.note} ${styles.after}`}>
-          {link ? "Telegram ሲከፈት «START» የሚለውን ይጫኑ።" : "የTelegram bot ገና አልተዘጋጀም።"}
+          {/* «START» is Telegram's own button label, quoted as users see it. */}
+          {link ? "ቴሌግራም ሲከፈት «START» የሚለውን ቁልፍ ይጫኑ።" : "የቴሌግራም ማሳሰቢያው ገና አልተዘጋጀም።"}
         </p>
         <button type="button" className={styles.ok} onClick={onClose}>
           እሺ

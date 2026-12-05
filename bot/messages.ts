@@ -1,6 +1,8 @@
 /**
  * Everything the bot says, as pure functions returning Telegram HTML.
- * Copy is Amharic and follows the committee's spelling (see CLAUDE.md).
+ * Copy is Amharic and follows the committee's spelling and numerals rule
+ * (see CLAUDE.md): Ge'ez numerals only for Ethiopian dates and stop numbers,
+ * counts and durations in words, the program count and page numbers in Arabic digits.
  */
 
 import { splitDuration } from "../src/lib/countdown";
@@ -17,13 +19,7 @@ import { eventTimeText, eventVenueText } from "../src/lib/event-display";
 import type { JubileeEvent } from "../src/lib/events";
 import { gz } from "../src/lib/geez";
 import { encodeCallback } from "./picker";
-import {
-  REMINDER_OFFSET_LABELS,
-  REMINDER_TIME_LABEL,
-  reminderPlan,
-  type PlannedReminder,
-  type ReminderOffsetDays,
-} from "../src/lib/reminders";
+import { REMINDER_OFFSET_LABELS, reminderPlan, type PlannedReminder, type ReminderOffsetDays } from "../src/lib/reminders";
 
 export const BUTTONS = {
   all: "ሁሉንም መርሐግብሮች አስታውሰኝ",
@@ -40,7 +36,13 @@ export const COMMANDS = [
   { command: "stop", description: "ማሳሰቢያዎችን አቁም" },
 ] as const;
 
-const OFFSETS_SENTENCE = `ከእያንዳንዱ መርሐግብር ፪ ሳምንት፣ ፩ ሳምንት እና ፫ ቀን በፊት ${REMINDER_TIME_LABEL} ላይ`;
+const OFFSETS_SENTENCE = "ከእያንዳንዱ መርሐግብር ሁለት ሳምንት፣ አንድ ሳምንት፣ ሦስት ቀን እና አንድ ቀን በፊት";
+
+/** Shown when every reminder for a program is already past. */
+const TOO_CLOSE = "ጊዜው በጣም ስለተቃረበ";
+
+/** How many upcoming sends the "all" confirmation lists before pointing to /my. */
+export const ALL_CONFIRMATION_PREVIEW = 3;
 
 export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -63,28 +65,40 @@ export function eventDetails(e: JubileeEvent): string {
   for (const part of e.parts) lines.push(escapeHtml(part));
   if (e.topic) lines.push(`ርዕስ፦ ${escapeHtml(e.topic)}${e.topicSubtitle ? `፤ ${escapeHtml(e.topicSubtitle)}` : ""}`);
   if (e.speaker) lines.push(`በ${escapeHtml(e.speaker.title)} ${escapeHtml(e.speaker.name)}`);
+  // Text labels, not emoji: Android draws 📅 as a Gregorian calendar page next to the Ethiopian date.
   lines.push(
-    `📅 ${formatEthiopianLong(e.startsAt)}`,
-    `🕘 ${escapeHtml(eventTimeText(e))}`,
-    `📍 ${escapeHtml(eventVenueText(e))}`,
+    `<b>ቀን፦</b> ${formatEthiopianLong(e.startsAt)}`,
+    `<b>ሰዓት፦</b> ${escapeHtml(eventTimeText(e))}`,
+    `<b>ቦታ፦</b> ${escapeHtml(eventVenueText(e))}`,
   );
   return lines.join("\n");
 }
 
-/** "• ከ፩ ሳምንት በፊት — እሑድ ኅዳር ፳ ከጠዋቱ 3:00" */
-export function reminderLine(r: PlannedReminder): string {
-  const { hour, minute } = toAddis(r.at);
-  return `• ${REMINDER_OFFSET_LABELS[r.offsetDays]} — ${formatEthiopianWeekdayMonthDay(r.at)} ${ethiopianTimeLabel(hour, minute)}`;
+/** "እሑድ ኅዳር ፳፯ ከጠዋቱ 3:00" */
+function sendTimeText(at: number): string {
+  const { hour, minute } = toAddis(at);
+  return `${formatEthiopianWeekdayMonthDay(at)} ${ethiopianTimeLabel(hour, minute)}`;
 }
 
-/** Two lines per program: name and day, then the reminder days still to come. */
-export function programReminderLines(e: JubileeEvent, now: number): string {
-  const plan = reminderPlan(e, now);
-  const when =
-    plan.length > 0
-      ? `ማሳሰቢያ፦ ${plan.map((r) => formatEthiopianMonthDay(ethiopianDateAt(r.at))).join("፣ ")}`
-      : "መርሐግብሩ ስለቀረበ ማሳሰቢያ አይላክም";
-  return `<b>${escapeHtml(e.shortTitle)}</b> · ${formatEthiopianWeekdayMonthDay(e.startsAt)}\n    ${when}`;
+/** "• ከአንድ ሳምንት በፊት፦ እሑድ ኅዳር ፳ ከጠዋቱ 3:00" */
+export function reminderLine(r: PlannedReminder): string {
+  return `• ${REMINDER_OFFSET_LABELS[r.offsetDays]}፦ ${sendTimeText(r.at)}`;
+}
+
+/** One compact line for /my: "<b>ያሬዳዊ ዜማ</b> · ታኅሣሥ ፲፩ · ቀጣይ ማሳሰቢያ፦ ታኅሣሥ ፬" */
+export function programStatusLine(e: JubileeEvent, now: number): string {
+  const [next] = reminderPlan(e, now);
+  const when = next ? `ቀጣይ ማሳሰቢያ፦ ${formatEthiopianMonthDay(ethiopianDateAt(next.at))}` : "ማሳሰቢያ አይላክም";
+  return `<b>${escapeHtml(e.shortTitle)}</b> · ${formatEthiopianMonthDay(e.ec)} · ${when}`;
+}
+
+/** The next `count` reminder sends across these programs, earliest first: "• ያሬዳዊ ዜማ፦ እሑድ ኅዳር ፳፯ ከጠዋቱ 3:00" */
+export function nextSendLines(events: readonly JubileeEvent[], now: number, count: number): string[] {
+  return events
+    .flatMap((e) => reminderPlan(e, now).map((r) => ({ e, at: r.at })))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, count)
+    .map(({ e, at }) => `• ${escapeHtml(e.shortTitle)}፦ ${sendTimeText(at)}`);
 }
 
 /** "12 ቀን ከ5 ሰዓት", "5 ሰዓት ከ20 ደቂቃ", "20 ደቂቃ" */
@@ -111,14 +125,9 @@ export function welcomeMessage(firstName: string, events: readonly JubileeEvent[
   lines.push(`ሰላም ${escapeHtml(firstName)}!`, "");
   lines.push("<b>የተምሮ ማስተማር ሰንበት ትምህርት ቤት የ80ኛ ዓመት በዓል</b>", "ምስካየ ኅዙናን መድኃኔዓለም ገዳም");
   if (events.length > 0) {
-    lines.push("", `${seasonText(events)} ${gz(events.length)} መርሐግብሮች ይካሄዳሉ።`);
+    lines.push("", `${seasonText(events)} ${events.length} መርሐግብሮች ይካሄዳሉ።`);
   }
-  lines.push(
-    "",
-    `${OFFSETS_SENTENCE} በዚህ bot እናስታውስዎታለን።`,
-    "",
-    "ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦",
-  );
+  lines.push("", `${OFFSETS_SENTENCE} በቴሌግራም እናስታውስዎታለን።`, "", "ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦");
   return lines.join("\n");
 }
 
@@ -128,16 +137,17 @@ export function subscribedEventMessage(e: JubileeEvent, now: number): string {
   if (plan.length > 0) {
     lines.push("<b>ማሳሰቢያዎቹ የሚደርሱዎት፦</b>", ...plan.map(reminderLine));
   } else {
-    lines.push("መርሐግብሩ ስለቀረበ ከዚህ በኋላ የሚላክ ማሳሰቢያ የለም።");
+    lines.push(`${TOO_CLOSE} ከዚህ በኋላ የሚላክ ማሳሰቢያ የለም።`);
   }
   return lines.join("\n");
 }
 
+/** Short on purpose: the next few sends, and /my for the full list. */
 export function subscribedAllMessage(upcoming: readonly JubileeEvent[], now: number): string {
   const lines = ["✅ ለሁሉም መርሐግብሮች ማሳሰቢያ ተመዝግቧል።", `${OFFSETS_SENTENCE} መልእክት ይደርስዎታል።`];
-  if (upcoming.length > 0) {
-    lines.push("", "<b>የማሳሰቢያ ቀኖች</b>", ...upcoming.map((e) => programReminderLines(e, now)));
-  }
+  const next = nextSendLines(upcoming, now, ALL_CONFIRMATION_PREVIEW);
+  if (next.length > 0) lines.push("", "<b>ቀጣዮቹ ማሳሰቢያዎች፦</b>", ...next);
+  lines.push("", "ሙሉ ዝርዝሩን ለማየት /my ይጫኑ");
   return lines.join("\n");
 }
 
@@ -179,14 +189,14 @@ export function myMessage(state: MyState, now: number): string {
     case "stopped":
       return "ማሳሰቢያዎችዎ ቆመዋል። እንደገና ለመጀመር /start ይላኩ።";
     case "all": {
-      const lines = ["<b>የእርስዎ ማሳሰቢያዎች</b>", "ለሁሉም መርሐግብሮች ተመዝግበዋል።"];
-      if (state.upcoming.length > 0) lines.push("", ...state.upcoming.map((e) => programReminderLines(e, now)));
-      else lines.push("", NO_UPCOMING);
+      const lines = ["<b>የእርስዎ ማሳሰቢያዎች</b>", "ለሁሉም መርሐግብሮች ተመዝግበዋል።", ""];
+      if (state.upcoming.length > 0) lines.push(...state.upcoming.map((e) => programStatusLine(e, now)));
+      else lines.push(NO_UPCOMING);
       return lines.join("\n");
     }
     case "some":
       if (state.chosen.length === 0) return "እስካሁን ለየትኛውም መርሐግብር አልተመዘገቡም። ከታች ይምረጡ፦";
-      return ["<b>የእርስዎ ማሳሰቢያዎች</b>", "", ...state.chosen.map((e) => programReminderLines(e, now))].join("\n");
+      return ["<b>የእርስዎ ማሳሰቢያዎች</b>", "", ...state.chosen.map((e) => programStatusLine(e, now))].join("\n");
   }
 }
 
@@ -210,6 +220,7 @@ export const REMINDER_HEADERS: Record<ReminderOffsetDays, string> = {
   14: "ሁለት ሳምንት ቀረው",
   7: "አንድ ሳምንት ቀረው",
   3: "ሦስት ቀን ቀረው",
+  1: "ነገ ነው!",
 };
 
 /** Closing line, in the style of the posters. */
@@ -248,7 +259,7 @@ export function adminSummary(counts: RunCounts, now: number): string {
   return (
     `📬 ማሳሰቢያዎች (${formatEthiopianWeekdayMonthDay(now)} ${ethiopianTimeLabel(hour, minute)})፦ ` +
     `${counts.sent} ተልኳል፣ ${counts.skipped} ጊዜው አልፎ ቀርቷል፣ ${counts.failed} አልተሳካም፣ ` +
-    `${counts.newlyInactive} ተጠቃሚ botኡን አቁመዋል።`
+    `${counts.newlyInactive} ተጠቃሚ ቦቱን አቁመዋል።`
   );
 }
 

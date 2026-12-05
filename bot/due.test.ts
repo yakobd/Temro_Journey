@@ -6,7 +6,8 @@ import { dueReminders, type DueEvent, type DueLog, type DueSubscriber, type DueS
 const addis = (month: number, day: number, hour = 0, minute = 0, year = 2026) =>
   addisInstant({ year, month, day }, hour, minute);
 
-// እሑድ ታኅሣሥ ፲፩ = Sunday 2026-12-20, 09:30 Addis. Its reminders: Dec 6, Dec 13 (Sundays), Dec 17 (Thursday), 09:00.
+// እሑድ ታኅሣሥ ፲፩ = Sunday 2026-12-20, 09:30 Addis. Its reminders: Dec 6, Dec 13 (Sundays), Dec 17 (Thursday)
+// at 09:00, and Saturday Dec 19 at 18:00 (the evening before).
 const ZEMA: DueEvent = { id: 3, startsAt: addis(12, 20, 9, 30), published: true };
 // One week later: Sunday 2026-12-27.
 const RUN: DueEvent = { id: 4, startsAt: addis(12, 27, 9, 30), published: true };
@@ -93,6 +94,44 @@ describe("send time and catch-up window", () => {
       subscriptions: [subscription(1, ZEMA.id), subscription(1, RUN.id)],
     });
     expect(summary(due)).toEqual(["1/3/7", "1/4/14"]);
+  });
+});
+
+describe("the evening-before reminder", () => {
+  it("is due at 18:00 the day before, not earlier", () => {
+    expect(run(addis(12, 19, 9, 0))).toEqual({ due: [], missed: [] });
+    expect(run(addis(12, 19, 17, 59))).toEqual({ due: [], missed: [] });
+    const { due } = run(addis(12, 19, 18, 0));
+    expect(summary(due)).toEqual(["1/3/1"]);
+    expect(due[0].at).toBe(Date.UTC(2026, 11, 19, 15, 0));
+  });
+
+  it("catches up until 21:00, then counts as missed", () => {
+    expect(summary(run(addis(12, 19, 20, 30)).due)).toEqual(["1/3/1"]);
+    expect(summary(run(addis(12, 19, 21, 0)).due)).toEqual(["1/3/1"]);
+    const { due, missed } = run(addis(12, 19, 22, 0));
+    expect(due).toEqual([]);
+    expect(summary(missed)).toEqual(["1/3/1"]);
+  });
+
+  it("is never sent on the program day itself", () => {
+    expect(run(addis(12, 20, 9, 0))).toEqual({ due: [], missed: [] });
+  });
+
+  it("subscribed two days before: only the evening-before reminder, and it comes", () => {
+    const subscriptions = [subscription(1, ZEMA.id, addis(12, 18, 12, 0))];
+    expect(run(addis(12, 18, 21, 0), { subscriptions })).toEqual({ due: [], missed: [] }); // the 3-day one is not owed
+    expect(summary(run(addis(12, 19, 18, 0), { subscriptions }).due)).toEqual(["1/3/1"]);
+  });
+
+  it("'all' turned on the morning before still gets it", () => {
+    const subscribers = [sub(1, { subscribedAll: true, subscribedAllAt: addis(12, 19, 10, 0) })];
+    expect(summary(run(addis(12, 19, 18, 0), { subscribers, subscriptions: [] }).due)).toEqual(["1/3/1"]);
+  });
+
+  it("subscribed after 18:00 the evening before: nothing", () => {
+    const subscriptions = [subscription(1, ZEMA.id, addis(12, 19, 18, 30))];
+    expect(run(addis(12, 19, 19, 0), { subscriptions })).toEqual({ due: [], missed: [] });
   });
 });
 

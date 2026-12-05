@@ -29,7 +29,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 - Map: hand-drawn SVG exactly as in the prototype. **No Google Maps, Leaflet or Mapbox.**
 - Database (from milestone 3): PostgreSQL + Prisma. Local Postgres via Docker Compose.
 - Telegram bot (from milestone 4): grammY. Runs as a separate long-running Node process (`bot/`), not inside Next.js.
-- Scheduler (milestone 5): inside the bot process (node-cron), hourly check.
+- Scheduler (milestone 5): inside the bot process (node-cron), every 30 minutes from 09:00 to 21:00 Addis, plus once at startup.
 - Deployment (milestone 7): Hiruy's standard pattern: Hostinger VPS, PM2 (two processes: `web` and `bot`), Nginx reverse proxy, Cloudflare DNS/SSL.
 
 ## Domain rules (important)
@@ -39,6 +39,8 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 - **Ethiopian calendar.** Store real timestamps (Gregorian, timezone `Africa/Addis_Ababa`, UTC+3, no DST). Convert for display only. For year 2019 E.C.: Meskerem 1 = 2026-09-11; every month is 30 days; Pagume follows. Put conversion in `lib/ethiopian-date.ts` with unit tests. Month names: መስከረም ጥቅምት ኅዳር ታኅሣሥ ጥር የካቲት መጋቢት ሚያዝያ ግንቦት ሰኔ ሐምሌ ነሐሴ ጳጉሜ.
 - **Ethiopian time.** Ethiopian clock hour = Western hour − 6. "3:30 ጠዋት" = 09:30. Store Western time; show Ethiopian time labels in the UI.
 - **Ge'ez numerals** (፩ ፪ … ፲ ፳ … ፻) for stop numbers and Ethiopian dates, as in the prototype's `gz()` helper. Put it in `lib/geez.ts` with tests.
+- **Numerals rule.** Ge'ez numerals ONLY for Ethiopian dates (day and year) and stop numbers. Counts and durations in Amharic words ("ሁለት ሳምንት", "አንድ ሳምንት", "ሦስት ቀን", "ከሁለት ሳምንት በፊት"). The program count and page numbers in Arabic digits ("14 መርሐግብሮች", "1 / 3"). Clock times stay as they are ("ከጠዋቱ 3:00").
+- **No English words in user-facing Amharic text** (say "በቴሌግራም", not "bot"). Bot commands such as /my are the exception.
 - Weekday names: እሑድ ሰኞ ማክሰኞ ረቡዕ ሐሙስ ዓርብ ቅዳሜ.
 - Every program falls on a Sunday. If a date you compute is not a Sunday, the conversion is wrong.
 - Only one program has confirmed details so far (the research paper on ኅዳር ፳፯). For the others `startTimeConfirmed` is false: still count down to the 09:30 placeholder, but the event page says "ሰዓቱ በቅርቡ ይገለጻል". Never invent speakers, topics, venues or descriptions.
@@ -53,7 +55,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 
 1. **Map page `/`**: the prototype, data-driven. Status of each stop (past / live / next / upcoming) computed from the current time. Countdown ticks every second. Stop cards show short title, Ethiopian date, and status.
 2. **Event pages `/events/[slug]`**: one page per program, each with its own custom design (designs come later from Jacob). Shareable link with Open Graph image. The map popup links to it.
-3. **Reminders via Telegram**: users press "አስታውሰኝ", open the bot, and subscribe to all programs or one. The bot sends a message **14 days, 7 days and 3 days** before each program at **09:00 Addis time**. Each (user, event, offset) is sent at most once (a `ReminderLog` table with a unique constraint). Skip offsets already in the past at subscription time. Users can unsubscribe with /stop.
+3. **Reminders via Telegram**: users press "አስታውሰኝ", open the bot, and subscribe to all programs or one. The bot sends a message **14 days, 7 days and 3 days** before each program at **09:00 Addis time**, and **the evening before at 18:00** (ከምሽቱ 12:00, "ነገ ነው!"). Missed sends are caught up until 21:00 the same day, never later. Each (user, event, offset) is sent at most once (a `ReminderLog` table with a unique constraint). Skip offsets already in the past at subscription time. Users can unsubscribe with /stop.
 4. **Telegram Mini App**: the same web app opens inside Telegram from the bot's menu button.
 5. **Admin `/admin`** (later): committee edits event details and uploads photos. Simple auth.
 

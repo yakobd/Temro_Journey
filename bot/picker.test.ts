@@ -60,7 +60,7 @@ describe("paging", () => {
     expect(first.pageCount).toBe(3);
     expect(first.rows).toHaveLength(PICKER_PAGE_SIZE + 1);
     const nav = first.rows[first.rows.length - 1];
-    expect(nav.map((b) => b.text)).toEqual(["፩ / ፫", "ቀጣይ ›"]);
+    expect(nav.map((b) => b.text)).toEqual(["1 / 3", "ቀጣይ ›"]);
     expect(nav.map((b) => b.data)).toEqual(["noop", "pg:1"]);
   });
 
@@ -70,7 +70,7 @@ describe("paging", () => {
 
     const last = pickerPage(EVENTS, NONE, 2);
     expect(last.rows).toHaveLength(EVENTS.length - 2 * PICKER_PAGE_SIZE + 1);
-    expect(last.rows[last.rows.length - 1].map((b) => b.text)).toEqual(["‹ ቀዳሚ", "፫ / ፫"]);
+    expect(last.rows[last.rows.length - 1].map((b) => b.text)).toEqual(["‹ ቀዳሚ", "3 / 3"]);
   });
 
   it("clamps a page that no longer exists (programs passed meanwhile)", () => {

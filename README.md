@@ -53,7 +53,7 @@ Open http://localhost:3000.
 | `npm run bot:dev` | Telegram bot with long polling, restarting when files change (see below) |
 | `npm run bot:start` | Telegram bot without file watching (production) |
 | `npm run reminders:preview -- --at <time>` | Who would get which reminder at that moment (reads only) |
-| `npm run reminders:test -- --event <slug> --offset <14\|7\|3>` | Send one reminder to the admin chats only |
+| `npm run reminders:test -- --event <slug> --offset <14\|7\|3\|1>` | Send one reminder to the admin chats only |
 | `docker compose down` | Stop the database (data is kept in the `temro80-pgdata` volume) |
 | `docker compose down -v` | Stop it and delete all data |
 
@@ -104,7 +104,7 @@ The web app sends people to the bot with a start payload:
 
 | Link | What the bot does |
 | --- | --- |
-| `https://t.me/<bot>?start=all` | Subscribes to every program and lists the reminder dates |
+| `https://t.me/<bot>?start=all` | Subscribes to every program and shows the next three reminders (`/my` lists them all) |
 | `https://t.me/<bot>?start=e_<slug>` | Subscribes to one program, e.g. `e_yaredawi-zema` |
 | anything else, or an unknown slug | Friendly notice, then the normal welcome |
 
@@ -122,22 +122,22 @@ The bot process also sends the reminders. Nothing else needs to run.
 
 ### Rules
 
-- **When:** 14, 7 and 3 days before each published program, at **09:00 Addis time** (ከጠዋቱ 3:00), counted in calendar days from the program's date. The 14- and 7-day reminders fall on Sundays, the 3-day one on a Thursday. These are the same dates the bot promises when someone subscribes (both use `reminderPlan` in `src/lib/reminders.ts`).
+- **When:** 14, 7 and 3 days before each published program at **09:00 Addis time** (ከጠዋቱ 3:00), and the evening before at **18:00** (ከምሽቱ 12:00, header "ነገ ነው!"), counted in calendar days from the program's date. The 14- and 7-day reminders fall on Sundays, the 3-day one on a Thursday, the evening-before one on a Saturday. Someone who subscribes two days before a program still gets the evening-before reminder. These are the same dates the bot promises when someone subscribes (both use `reminderPlan` in `src/lib/reminders.ts`).
 - **Who:** active subscribers (not stopped with `/stop`) who subscribed **before** the send time, either to that program or to all programs. Someone who subscribes on Sunday at 10:00 does not get that Sunday's reminder; they get the next one.
-- **Catch-up:** if the bot was down at 09:00, it still sends that day's reminders when it comes back, but only until **21:00** the same day. After that they are skipped and logged, never sent late (no "two weeks left" message on day 12).
+- **Catch-up:** if the bot was down at the send time (09:00 or 18:00), it still sends that day's reminders when it comes back, but only until **21:00** the same day. After that they are skipped and logged, never sent late (no "two weeks left" message on day 12).
 - **Exactly once:** before sending, the bot writes a `ReminderLog` row for (subscriber, program, offset). The unique constraint means a reminder can never be sent twice, even by two runs at once. If sending fails for a temporary reason (network, Telegram busy), the row is deleted so the next run tries again. If the user blocked the bot or deleted their account, they are set inactive and the row stays.
 - **Date changes:** if a program's date changes, reminders already sent are not sent again; the remaining ones follow the new date.
 - **Rate limit:** at most 25 messages per second overall and 1 per second per chat (grammY throttler), with automatic retries when Telegram asks to slow down.
 
 ### Schedule
 
-Inside the bot process, in Addis Ababa time (node-cron): at **09:00**, then **every 30 minutes until 21:00** to catch up after downtime, and **once at startup**. Only one run happens at a time. Each run logs a line such as `Reminder run (cron 0,30 9-20 * * *): 12 due, 12 sent, 0 skipped, 0 failed, 0 newly inactive.`
+Inside the bot process, in Addis Ababa time (node-cron): **every 30 minutes from 09:00 to 21:00** (covering the 09:00 and 18:00 send times and the catch-up window), and **once at startup**. Only one run happens at a time. Each run logs a line such as `Reminder run (cron 0,30 9-20 * * *): 12 due, 12 sent, 0 skipped, 0 failed, 0 newly inactive.`
 
 ### Admin summary
 
 Set `ADMIN_CHAT_IDS` in `.env` to a comma-separated list of chat ids (your Telegram user id is your chat id with the bot; each admin must have pressed START once). After every run that sent, skipped or failed anything, each admin gets one line in Amharic, for example:
 
-> 📬 ማሳሰቢያዎች (እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00)፦ 12 ተልኳል፣ 0 ጊዜው አልፎ ቀርቷል፣ 0 አልተሳካም፣ 1 ተጠቃሚ botኡን አቁመዋል።
+> 📬 ማሳሰቢያዎች (እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00)፦ 12 ተልኳል፣ 0 ጊዜው አልፎ ቀርቷል፣ 0 አልተሳካም፣ 1 ተጠቃሚ ቦቱን አቁመዋል።
 
 If a run fails unexpectedly (for example the database is down), the admins get a ⚠️ alert with the error.
 

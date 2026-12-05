@@ -31,9 +31,10 @@ async function main() {
   // PowerShell drops the "--", so npm keeps the options for itself: accept "<slug> <offset>" too.
   const slug = values.event ?? positionals[0];
   const rawOffset = values.offset ?? positionals[1];
-  if (!slug || !rawOffset) fail("Usage: npm run reminders:test -- --event <slug> --offset 14|7|3");
+  const offsets = REMINDER_OFFSETS_DAYS.join("|");
+  if (!slug || !rawOffset) fail(`Usage: npm run reminders:test -- --event <slug> --offset ${offsets}`);
   const offset = Number(rawOffset);
-  if (!(REMINDER_OFFSETS_DAYS as readonly number[]).includes(offset)) fail(`--offset must be 14, 7 or 3 (got "${rawOffset}")`);
+  if (!(REMINDER_OFFSETS_DAYS as readonly number[]).includes(offset)) fail(`--offset must be one of ${offsets} (got "${rawOffset}")`);
 
   let config;
   try {

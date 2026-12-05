@@ -4,7 +4,6 @@
  */
 
 import { ethiopianDateAt, formatEthiopianMonthDay } from "../src/lib/ethiopian-date";
-import { gz } from "../src/lib/geez";
 
 export const PICKER_PAGE_SIZE = 5;
 
@@ -103,7 +102,8 @@ export function pickerPage(events: readonly PickerEvent[], selection: Selection,
   if (count > 1) {
     const nav: Button[] = [];
     if (current > 0) nav.push({ text: "‹ ቀዳሚ", data: encodeCallback({ type: "page", page: current - 1 }) });
-    nav.push({ text: `${gz(current + 1)} / ${gz(count)}`, data: encodeCallback({ type: "noop" }) });
+    // Page numbers in Arabic digits (Ge'ez numerals are only for dates and stop numbers).
+    nav.push({ text: `${current + 1} / ${count}`, data: encodeCallback({ type: "noop" }) });
     if (current < count - 1) nav.push({ text: "ቀጣይ ›", data: encodeCallback({ type: "page", page: current + 1 }) });
     rows.push(nav);
   }

@@ -1,7 +1,8 @@
 /**
  * Reminder schedule inside the bot process (node-cron, Addis Ababa time):
- * every day at 09:00, then every 30 minutes until 21:00 to catch up after
- * downtime, plus once at startup. Only one run at a time.
+ * every 30 minutes from 09:00 to 21:00. That covers the 09:00 reminders, the
+ * 18:00 evening-before reminder, and catching up after downtime until the
+ * 21:00 deadline. Plus once at startup. Only one run at a time.
  */
 
 import cron from "node-cron";
