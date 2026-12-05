@@ -1,5 +1,7 @@
 /** Bot settings from the environment. Pure, so it can be tested without a real token. */
 
+import { parseAdminChatIds } from "../src/lib/admin-ids";
+
 export interface BotConfig {
   token: string;
   /** https URL of the web app, or null when the Web App buttons must be left out */
@@ -12,24 +14,30 @@ export interface BotConfig {
   adminChatIds: number[];
   /** Entries of ADMIN_CHAT_IDS that are not chat ids (logged at startup) */
   invalidAdminChatIds: string[];
+  /** Where /admin login links point (origin of the web app), or null when there is none */
+  adminBaseUrl: string | null;
 }
 
-/** "123, -1001234" → [123, -1001234]. Chat ids are integers (negative for groups). */
-export function parseAdminChatIds(raw: string | undefined): { ids: number[]; invalid: string[] } {
-  const ids: number[] = [];
-  const invalid: string[] = [];
-  for (const part of (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
-    if (/^-?\d{1,16}$/.test(part)) {
-      const id = Number(part);
-      if (!ids.includes(id)) ids.push(id);
-    } else {
-      invalid.push(part);
-    }
-  }
-  return { ids, invalid };
-}
+export { parseAdminChatIds } from "../src/lib/admin-ids";
 
 export class ConfigError extends Error {}
+
+/**
+ * Origin for /admin login links: WEBAPP_URL's origin (plain http is fine for a
+ * link, unlike a Mini App), or the local dev server outside production.
+ */
+export function adminBaseUrl(env: Record<string, string | undefined>): string | null {
+  const raw = env.WEBAPP_URL?.trim();
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+    } catch {
+      // fall through
+    }
+  }
+  return env.NODE_ENV === "production" ? null : "http://localhost:3000";
+}
 
 /**
  * Guard against deploying the dev bot: in production (NODE_ENV=production)
@@ -55,7 +63,13 @@ export function readConfig(env: Record<string, string | undefined>): BotConfig {
   const expectedUsername = env.NEXT_PUBLIC_BOT_USERNAME?.trim().replace(/^@/, "") || null;
   const rawUrl = env.WEBAPP_URL?.trim() ?? "";
   const admins = parseAdminChatIds(env.ADMIN_CHAT_IDS);
-  const base = { token, expectedUsername, adminChatIds: admins.ids, invalidAdminChatIds: admins.invalid };
+  const base = {
+    token,
+    expectedUsername,
+    adminChatIds: admins.ids,
+    invalidAdminChatIds: admins.invalid,
+    adminBaseUrl: adminBaseUrl(env),
+  };
 
   if (!rawUrl) return { ...base, webAppUrl: null, webAppSkipReason: "WEBAPP_URL is not set" };
   let url: URL;

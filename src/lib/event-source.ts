@@ -10,6 +10,9 @@ import { toJubileeEvents, type JubileeEvent } from "./events";
 
 export type EventSourceName = "database" | "events.json";
 
+/** Cache tag of the published events on the map; the admin page expires it on save. */
+export const EVENTS_CACHE_TAG = "events";
+
 /** Short reason for a log line. Prisma messages start with a multi-line call-site preview, so prefer the error code. */
 function describeError(err: unknown): string {
   if (!(err instanceof Error)) return String(err);

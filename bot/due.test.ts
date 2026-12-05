@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addisInstant } from "../src/lib/ethiopian-date";
-import { dueReminders, type DueEvent, type DueLog, type DueSubscriber, type DueSubscription } from "./due";
+import { dueReminders, groupBySendTime, type DueEvent, type DueLog, type DueSubscriber, type DueSubscription } from "./due";
 
 /** Instant for a wall-clock time in Addis Ababa. */
 const addis = (month: number, day: number, hour = 0, minute = 0, year = 2026) =>
@@ -204,5 +204,40 @@ describe("event date changed after a reminder was sent", () => {
 
   it("no longer sends on the old dates", () => {
     expect(run(addis(12, 17, 9, 0), { events: [moved], logs }).due).toEqual([]);
+  });
+});
+
+describe("groupBySendTime: one message per subscriber and send time", () => {
+  const twoSundays = { events: [RUN, ZEMA], subscriptions: [subscription(1, ZEMA.id), subscription(1, RUN.id)] };
+  const batches = (list: ReturnType<typeof groupBySendTime>) =>
+    list.map((b) => `${b.subscriberId}@${b.at}: ${summary(b.reminders).join(" + ")}`);
+
+  it("two reminders at the same time go in one message, soonest program first", () => {
+    const now = addis(12, 13, 9, 0);
+    const { due } = run(now, twoSundays);
+    expect(batches(groupBySendTime(due))).toEqual([`1@${addis(12, 13, 9, 0)}: 1/3/7 + 1/4/14`]);
+  });
+
+  it("one already sent: the other goes alone", () => {
+    const logs = [{ subscriberId: 1, eventId: RUN.id, offsetDays: 14 }];
+    const { due } = run(addis(12, 13, 9, 30), { ...twoSundays, logs });
+    expect(batches(groupBySendTime(due))).toEqual([`1@${addis(12, 13, 9, 0)}: 1/3/7`]);
+  });
+
+  it("each subscriber gets their own message", () => {
+    const subscribers = [sub(1), sub(2)];
+    const subscriptions = [...twoSundays.subscriptions, subscription(2, RUN.id)];
+    const { due } = run(addis(12, 13, 9, 0), { events: [RUN, ZEMA], subscribers, subscriptions });
+    expect(batches(groupBySendTime(due))).toEqual([`1@${addis(12, 13, 9, 0)}: 1/3/7 + 1/4/14`, `2@${addis(12, 13, 9, 0)}: 2/4/14`]);
+  });
+
+  it("different send times stay separate messages (a 09:00 caught up at 18:00)", () => {
+    const at9 = addis(12, 19, 9, 0);
+    const at18 = addis(12, 19, 18, 0);
+    const list = groupBySendTime([
+      { subscriberId: 1, eventId: 4, offsetDays: 7, at: at9 },
+      { subscriberId: 1, eventId: 3, offsetDays: 1, at: at18 },
+    ]);
+    expect(list.map((b) => b.reminders.length)).toEqual([1, 1]);
   });
 });

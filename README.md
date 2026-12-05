@@ -54,13 +54,14 @@ Open http://localhost:3000.
 | `npm run bot:start` | Telegram bot without file watching (production) |
 | `npm run reminders:preview -- --at <time>` | Who would get which reminder at that moment (reads only) |
 | `npm run reminders:test -- --event <slug> --offset <14\|7\|3\|1>` | Send one reminder to the admin chats only |
+| `npm run qr -- <url>` | QR code for the flyer: `qr/<name>.png` (2000+ px, 300 dpi) and `.svg` (see [Share preview and QR code](#share-preview-and-qr-code)) |
 | `docker compose down` | Stop the database (data is kept in the `temro80-pgdata` volume) |
 | `docker compose down -v` | Stop it and delete all data |
 
 ### Notes
 
 - **Seeding is idempotent.** Events are matched by slug. Running the seed again rewrites only what `events.json` defines (title, dates, order and so on, plus details such as venue or speaker when `events.json` has them). It never changes `published`, and it does not clear details that were added in the database but are empty in `events.json`.
-- **Edits show within a minute.** The home page caches events for 60 seconds. After an edit in Prisma Studio, the first request after the minute triggers a refresh, and the following one shows the change.
+- **Edits show at once from the admin page, within a minute from Prisma Studio.** The home page caches events for 60 seconds. A save on `/admin` clears that cache straight away. After an edit in Prisma Studio, the first request after the minute triggers a refresh, and the following one shows the change.
 - **No database? The page still works.** If the database is down or not seeded, the home page falls back to `reference/events.json` and logs a warning in the server console.
 - **Demo date slider.** Set `NEXT_PUBLIC_DEMO_MODE=true` in `.env` to show a slider that moves "today", for reviews. Restart the server after changing it.
 - **After pulling new code,** run `npm install` and `npm run db:migrate` in case the schema changed.
@@ -82,7 +83,7 @@ Telegram lets only **one** process poll a bot token. If a second process starts 
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Token from @BotFather. The bot refuses to start without it. |
 | `NEXT_PUBLIC_BOT_USERNAME` | The bot's username without `@`. The web app's reminder links open `https://t.me/<username>?start=...`. It is baked into the web app at build time, so restart `npm run dev` (or rebuild) after changing it. Until it is set, the reminder button is disabled. |
-| `WEBAPP_URL` | Public **https** address of the web app. When set, the bot shows a "ካርታውን ክፈት" button and sets the chat's menu button to open the map as a Telegram Mini App. Telegram refuses plain http, so leave it empty locally (the bot logs that the Web App buttons are off) unless you run an https tunnel. |
+| `WEBAPP_URL` | Public **https** address of the web app. When set, the bot shows a "ካርታውን ክፈት" button and sets the chat's menu button to open the map as a Telegram Mini App. Telegram refuses plain http, so locally those buttons stay off (the bot logs it) unless you run an https tunnel. It is also the base of the `/admin` sign-in links, which may be http: locally set it to your dev server's address (see [Admin page](#admin-page)). |
 
 ### Running web and bot side by side
 
@@ -114,7 +115,7 @@ To test:
 - **By hand:** paste the link into Telegram Desktop or your phone's browser. In a chat with the bot you can also type `/start all` or `/start e_arts`.
 - **Check the database:** `npm run db:studio`, then look at `Subscriber` and `Subscription`.
 
-Bot commands: `/start`, `/next` (the next program and the time left), `/my` (your reminders), `/stop` (turn reminders off; `/start` turns them back on with your earlier choices).
+Bot commands: `/start`, `/next` (the next program and the time left), `/my` (your reminders), `/stop` (turn reminders off; `/start` turns them back on with your earlier choices). Admins also have `/admin` (see [Admin page](#admin-page)); it is not in the command menu, and for anyone else it behaves like an unknown command.
 
 ## Reminders
 
@@ -126,18 +127,19 @@ The bot process also sends the reminders. Nothing else needs to run.
 - **Who:** active subscribers (not stopped with `/stop`) who subscribed **before** the send time, either to that program or to all programs. Someone who subscribes on Sunday at 10:00 does not get that Sunday's reminder; they get the next one.
 - **Catch-up:** if the bot was down at the send time (09:00 or 18:00), it still sends that day's reminders when it comes back, but only until **21:00** the same day. After that they are skipped and logged, never sent late (no "two weeks left" message on day 12).
 - **Exactly once:** before sending, the bot writes a `ReminderLog` row for (subscriber, program, offset). The unique constraint means a reminder can never be sent twice, even by two runs at once. If sending fails for a temporary reason (network, Telegram busy), the row is deleted so the next run tries again. If the user blocked the bot or deleted their account, they are set inactive and the row stays.
+- **One message per send time:** when someone has several reminders due at the same send time (programs on consecutive Sundays, as in የካቲት: the 7-day reminder of one and the 14-day reminder of the next both fall on Sunday 09:00), they get **one** message listing them, soonest first, headed "የሁለት መርሐግብሮች ማሳሰቢያ". Each reminder still has its own `ReminderLog` row: all are claimed before sending, all released on a temporary failure, all kept if the user blocked us. A reminder already claimed elsewhere is left out of the message.
 - **Date changes:** if a program's date changes, reminders already sent are not sent again; the remaining ones follow the new date.
 - **Rate limit:** at most 25 messages per second overall and 1 per second per chat (grammY throttler), with automatic retries when Telegram asks to slow down.
 
 ### Schedule
 
-Inside the bot process, in Addis Ababa time (node-cron): **every 30 minutes from 09:00 to 21:00** (covering the 09:00 and 18:00 send times and the catch-up window), and **once at startup**. Only one run happens at a time. Each run logs a line such as `Reminder run (cron 0,30 9-20 * * *): 12 due, 12 sent, 0 skipped, 0 failed, 0 newly inactive.`
+Inside the bot process, in Addis Ababa time (node-cron): **every 30 minutes from 09:00 to 21:00** (covering the 09:00 and 18:00 send times and the catch-up window), and **once at startup**. Only one run happens at a time. Each run logs a line such as `Reminder run (cron 0,30 9-20 * * *): 12 due, 12 sent in 10 messages, 0 skipped, 0 failed, 0 newly inactive.`
 
 ### Admin summary
 
 Set `ADMIN_CHAT_IDS` in `.env` to a comma-separated list of chat ids (your Telegram user id is your chat id with the bot; each admin must have pressed START once). After every run that sent, skipped or failed anything, each admin gets one line in Amharic, for example:
 
-> 📬 ማሳሰቢያዎች (እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00)፦ 12 ተልኳል፣ 0 ጊዜው አልፎ ቀርቷል፣ 0 አልተሳካም፣ 1 ተጠቃሚ ቦቱን አቁመዋል።
+> 📬 ማሳሰቢያዎች (እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00)፦ 12 ተልኳል፣ 0 ጊዜው አልፎ ቀርቷል፣ 0 አልተሳካም፣ 2 ተጠቃሚዎች መልእክቶቻችንን አግደዋል።
 
 If a run fails unexpectedly (for example the database is down), the admins get a ⚠️ alert with the error.
 
@@ -159,6 +161,38 @@ npm run reminders:test -- --event yaredawi-zema --offset 7
 
 The `--` is needed in Git Bash. PowerShell drops it, so there use the short forms: `npm run reminders:preview 2026-12-13T09:00:00+03:00` and `npm run reminders:test yaredawi-zema 7`.
 
+## Admin page
+
+Committee members edit programs from their phones at `/admin`: names, date and time (with live Ethiopian date and clock previews), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether a program shows on the map, and a private note. `/admin/stats` shows counts only (subscribers, subscriptions and reminders per program, next send time). All admin copy is Amharic.
+
+**Signing in, without passwords.** An admin (a Telegram id listed in `ADMIN_CHAT_IDS`) sends `/admin` to the bot. It replies with a link to `/admin/login?token=...` that works once, within ten minutes; only a SHA-256 hash of the token is stored (`AdminLoginToken`). The token is spent when "ግባ" is pressed (a POST), not when the page opens, so link previews cannot use it up. Signing in sets a signed, httpOnly, SameSite=Lax cookie for seven days (HMAC-SHA256 with `ADMIN_SESSION_SECRET`, Node `crypto`). Every admin page, server action and admin API checks the cookie **and** that the id is still in `ADMIN_CHAT_IDS`.
+
+**Saving.** The form is checked again on the server, with Amharic messages. It warns (without blocking) about a date that is not a Sunday, date or time changes after reminders went out, past dates, stop order and committee spellings. A save writes an `AdminAudit` row (who, when, each field's old and new value; the last ten show on the program's page) and calls `updateTag("events")`, so the map shows the change on the next request. The bot reads the database directly, so it already does. If someone else saved the program meanwhile, the save is refused instead of overwriting.
+
+**Photos.** jpg, png or webp up to 5 MB, uploaded to `/api/admin/photo`, cropped to 480×480 WebP with `sharp`, and written to `UPLOAD_DIR/speakers/`. In development the app serves `/uploads/...` itself (`src/app/uploads/[...path]/route.ts`; `./uploads` by default, ignored by git). In production Nginx serves them from disk and the route returns 404 (DEPLOY.md).
+
+**Trying it locally:**
+
+1. In `.env`, set `ADMIN_SESSION_SECRET` (`openssl rand -base64 48`), your Telegram id in `ADMIN_CHAT_IDS`, and `WEBAPP_URL` to the address of your dev server, e.g. `WEBAPP_URL=http://localhost:3000`. Sign-in links may use http; the Mini App buttons stay off for http, which is fine locally.
+2. Restart `npm run dev` and `npm run bot:dev` (both read `.env` at start).
+3. Send `/admin` to your dev bot and open the link in the browser on the same computer.
+
+| Variable | What it is |
+| --- | --- |
+| `ADMIN_CHAT_IDS` | Telegram ids of the admins: reminder summaries, and who may sign in to `/admin`. Restart web and bot after changing it. |
+| `ADMIN_SESSION_SECRET` | Signs the admin cookie; at least 32 characters. Without it the sign-in page says the admin page is not set up. Changing it signs everyone out. |
+| `UPLOAD_DIR` | Folder for uploaded photos. Optional locally (`./uploads`); required in production (`/srv/temro80/uploads`). |
+
+Adding and removing admins on the server: [DEPLOY.md, "Admin page"](DEPLOY.md#admin-page).
+
+## Share preview and QR code
+
+**Share preview.** When the site link is shared in Telegram, WhatsApp or Facebook, they show `src/app/opengraph-image.tsx`: a 1200×630 PNG in maroon and gold with both logos, "የተምሮ ማስተማር ሰንበት ትምህርት ቤት / 80ኛ ዓመት በዓል" and "የጉዞ ካርታ", built once at build time with Next.js's `ImageResponse`. It draws the Amharic with static Noto Serif/Sans Ethiopic TTFs in `src/assets/fonts/` (SIL Open Font License); `ImageResponse` cannot use `next/font`'s woff2 files. Title, description and theme colour are in `src/lib/site.ts`. The preview's absolute links use `WEBAPP_URL` **at build time**, so rebuild after changing the domain. To see it locally: http://localhost:3000/opengraph-image. Telegram caches previews; after a change, send the link to [@WebpageBot](https://t.me/WebpageBot) to refresh it.
+
+**QR code for the flyer.** `npm run qr -- https://80th.temro.org/` (PowerShell: `npm run qr https://80th.temro.org/`) writes `qr/80th.temro.org.png` (about 2000 px, 300 dpi, crisp module edges) and `.svg` for the designer: dark maroon on white, error correction Q (still reads with about a quarter of it damaged), and the standard 4-module white border. `qr/` is git-ignored. Scan the PNG with a phone before printing; on paper keep it at least 2.5 cm wide, with its white border.
+
+**Telegram script.** `telegram-web-app.js` is loaded only when the page was opened as a Mini App: Telegram puts launch parameters (`tgWebAppData`, `tgWebAppPlatform`, ...) in the URL hash, and the page remembers that for reloads in the same tab (`src/lib/telegram-webapp.ts`). In a normal browser no Telegram script loads and nothing is logged.
+
 ## Deployment
 
-The server setup (Hostinger VPS, PM2, Nginx, Cloudflare), updates, rollback, backups and editing programs in production are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.
+The server setup (Hostinger VPS, PM2, Nginx, Cloudflare), updates, rollback, backups (database and uploaded photos), the admin page and adding admins are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.

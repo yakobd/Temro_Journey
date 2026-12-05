@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Ethiopic, Noto_Serif_Ethiopic } from "next/font/google";
 import { TelegramMiniApp } from "@/components/TelegramMiniApp";
+import { SHARE_DESCRIPTION, SHARE_TITLE, SITE_DESCRIPTION, SITE_TITLE, THEME_COLOR, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 // Variable fonts: one file each covers every weight the design uses (400–800).
@@ -16,17 +17,27 @@ const notoSerif = Noto_Serif_Ethiopic({
   display: "swap",
 });
 
+// The share image itself is src/app/opengraph-image.tsx; Next.js adds og:image and its size.
 export const metadata: Metadata = {
-  title: "ተምሮ 80 ጉዞ ካርታ",
-  description:
-    "የተምሮ ማስተማር ሰንበት ትምህርት ቤት የ80ኛ ዓመት በዓል መርሐግብሮች ጉዞ ካርታ፤ ምስካየ ኅዙናን መድኃኔዓለም ገዳም።",
+  metadataBase: siteUrl(),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "am_ET",
+    siteName: SITE_TITLE,
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#5A1A14",
+  themeColor: THEME_COLOR,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

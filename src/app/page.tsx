@@ -1,10 +1,12 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { JourneyApp } from "@/components/JourneyApp";
-import { loadPublishedEvents } from "@/lib/event-source";
+import { EVENTS_CACHE_TAG, loadPublishedEvents } from "@/lib/event-source";
 
 /**
- * Published events. The server refreshes them every 60 seconds: after that the
- * next request is served from the cache while a fresh copy loads in the
+ * Published events. Saving a program on the admin page expires them at once
+ * (updateTag(EVENTS_CACHE_TAG)), so the next request gets the change. Edits
+ * made elsewhere (Prisma Studio) show within 60 seconds: after that the next
+ * request is served from the cache while a fresh copy loads in the
  * background, so an edit shows on the request after the one that triggers it.
  *
  * `stale` (how long the browser's router reuses the data without asking the
@@ -16,6 +18,7 @@ import { loadPublishedEvents } from "@/lib/event-source";
 async function getEvents() {
   "use cache";
   cacheLife({ stale: 300, revalidate: 60, expire: 3600 });
+  cacheTag(EVENTS_CACHE_TAG);
   const { events } = await loadPublishedEvents();
   return events;
 }

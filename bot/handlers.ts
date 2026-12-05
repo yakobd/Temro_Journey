@@ -5,17 +5,22 @@
 
 import { Bot, GrammyError, InlineKeyboard, type Context } from "grammy";
 import type { PrismaClient, Subscriber } from "../src/generated/prisma/client";
+import { isAdminUser } from "../src/lib/admin-ids";
+import { createLoginToken, prismaTokenStore } from "../src/lib/admin/login-token";
 import { getNextEvent } from "../src/lib/events";
 import { parseStartPayload } from "../src/lib/start-payload";
 import type { BotConfig } from "./config";
 import { log } from "./log";
 import {
+  ADMIN_LOGIN_BUTTON,
+  ADMIN_NOT_READY,
   BUTTONS,
   ERROR_MESSAGE,
   HELP_MESSAGE,
   NO_UPCOMING,
   PROGRAM_GONE_TOAST,
   STOP_MESSAGE,
+  adminLoginMessage,
   myMessage,
   nextMessage,
   pickerText,
@@ -178,6 +183,31 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
   pm.command("stop", async (ctx) => {
     await deactivate(db, userOf(ctx).id);
     await ctx.reply(STOP_MESSAGE, HTML);
+  });
+
+  // Admin login link. Anyone not in ADMIN_CHAT_IDS falls through to the help text below,
+  // exactly as for an unknown command, so the command stays unknown to them.
+  pm.command("admin", async (ctx, next) => {
+    if (!isAdminUser(ctx.from.id, config.adminChatIds)) return next();
+    if (!config.adminBaseUrl) {
+      log.warn("/admin: no address for the admin page; set WEBAPP_URL.");
+      return ctx.reply(ADMIN_NOT_READY);
+    }
+    const { token } = await createLoginToken(
+      prismaTokenStore(db),
+      { telegramUserId: ctx.from.id, firstName: ctx.from.first_name, username: ctx.from.username ?? null },
+      Date.now(),
+      config.adminChatIds,
+    );
+    const url = `${config.adminBaseUrl}/admin/login?token=${token}`;
+    // No link preview: Telegram would fetch the page. (The token is only used by a POST anyway.)
+    // URL buttons must be https, so the local dev link is text only.
+    await ctx.reply(adminLoginMessage(url), {
+      ...HTML,
+      link_preview_options: { is_disabled: true },
+      reply_markup: url.startsWith("https://") ? new InlineKeyboard().url(ADMIN_LOGIN_BUTTON, url) : undefined,
+    });
+    log.info(`Admin login link sent to user ${ctx.from.id}.`);
   });
 
   // -------------------------------------------------------------------------

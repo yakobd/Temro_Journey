@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Daily database backup: pg_dump from the temro80-db container, gzipped, kept for 14 days.
+# Daily backup: pg_dump from the temro80-db container, gzipped, plus a tar of the uploaded
+# speaker photos (UPLOAD_DIR), both kept for 14 days.
 #
 # Run by hand:  bash deploy/backup-db.sh
 # Install (crontab -e as the deploy user; 02:30 server time, every day):
@@ -8,7 +9,10 @@
 # Restore (see DEPLOY.md, "Restoring a backup"):
 #   gunzip -c ~/backups/temro80/temro80-YYYY-MM-DD_HHMM.sql.gz | docker exec -i temro80-db psql -U temro -d temro80
 #
-# Settings (optional, as environment variables): BACKUP_DIR, KEEP_DAYS, DB_CONTAINER, POSTGRES_USER, POSTGRES_DB.
+# Photos: tar -xzf ~/backups/temro80/temro80-uploads-YYYY-MM-DD_HHMM.tar.gz -C /srv/temro80/uploads
+#
+# Settings (optional, as environment variables): BACKUP_DIR, KEEP_DAYS, DB_CONTAINER, POSTGRES_USER,
+# POSTGRES_DB, UPLOAD_DIR (default /srv/temro80/uploads, as in deploy/.env.production.example).
 
 set -euo pipefail
 
@@ -17,6 +21,7 @@ KEEP_DAYS="${KEEP_DAYS:-14}"
 DB_CONTAINER="${DB_CONTAINER:-temro80-db}"
 DB_USER="${POSTGRES_USER:-temro}"
 DB_NAME="${POSTGRES_DB:-temro80}"
+UPLOAD_DIR="${UPLOAD_DIR:-/srv/temro80/uploads}"
 
 stamp="$(date +%Y-%m-%d_%H%M)"
 target="$BACKUP_DIR/temro80-$stamp.sql.gz"
@@ -24,7 +29,8 @@ partial="$target.partial"
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-trap 'rm -f "$partial"' EXIT
+photos="$BACKUP_DIR/temro80-uploads-$stamp.tar.gz"
+trap 'rm -f "$partial" "$photos.partial"' EXIT
 
 echo "$(date -Is) backup start: $target"
 
@@ -41,7 +47,18 @@ fi
 mv "$partial" "$target"
 chmod 600 "$target"
 
-# Keep KEEP_DAYS days: delete dumps older than that (only this script's files).
-find "$BACKUP_DIR" -maxdepth 1 -name 'temro80-*.sql.gz' -type f -mtime "+$((KEEP_DAYS - 1))" -print -delete
+# Speaker photos uploaded on the admin page. The database stores only their addresses.
+if [ -d "$UPLOAD_DIR" ] && [ -n "$(ls -A "$UPLOAD_DIR" 2>/dev/null)" ]; then
+  tar -czf "$photos.partial" -C "$UPLOAD_DIR" .
+  mv "$photos.partial" "$photos"
+  chmod 600 "$photos"
+  echo "$(date -Is) photos done: $photos ($(du -h "$photos" | cut -f1))"
+else
+  echo "$(date -Is) photos: none in $UPLOAD_DIR, skipped"
+fi
+
+# Keep KEEP_DAYS days: delete backups older than that (only this script's files).
+find "$BACKUP_DIR" -maxdepth 1 \( -name 'temro80-*.sql.gz' -o -name 'temro80-uploads-*.tar.gz' \) -type f \
+  -mtime "+$((KEEP_DAYS - 1))" -print -delete
 
 echo "$(date -Is) backup done: $target ($(du -h "$target" | cut -f1))"

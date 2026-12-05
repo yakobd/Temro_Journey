@@ -214,6 +214,23 @@ export const HELP_MESSAGE = [
 export const ERROR_MESSAGE = "ይቅርታ፣ ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።";
 
 // ---------------------------------------------------------------------------
+// Admin login (milestone 6). /admin is not in COMMANDS or HELP_MESSAGE: only admins learn of it.
+
+export const ADMIN_LOGIN_BUTTON = "ግባ";
+export const ADMIN_NOT_READY = "የአስተዳዳሪ ገጹ ገና አልተዘጋጀም።";
+
+export function adminLoginMessage(url: string): string {
+  return [
+    "🔐 <b>የአስተዳዳሪ መግቢያ</b>",
+    "",
+    "ለመግባት ይህን አገናኝ ይክፈቱ፦",
+    escapeHtml(url),
+    "",
+    "አገናኙ ለአሥር ደቂቃ ብቻ ያገለግላል፤ አንድ ጊዜ ብቻ ይሠራል። ለማንም አያጋሩት።",
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
 // Reminders (milestone 5)
 
 export const REMINDER_HEADERS: Record<ReminderOffsetDays, string> = {
@@ -231,6 +248,22 @@ export const REMINDER_BUTTON_OTHERS = "ሌሎች መርሐግብሮች";
 /** The reminder itself: header by offset, the program's details, the invitation. */
 export function reminderMessage(e: JubileeEvent, offsetDays: ReminderOffsetDays): string {
   return [`⏰ <b>${REMINDER_HEADERS[offsetDays]}</b>`, "", eventDetails(e), "", INVITATION].join("\n");
+}
+
+/** Counts in words (CLAUDE.md numerals rule); enough for any number of programs. */
+const COUNT_WORDS = ["", "አንድ", "ሁለት", "ሦስት", "አራት", "አምስት", "ስድስት", "ሰባት", "ስምንት", "ዘጠኝ", "አሥር", "አሥራ አንድ", "አሥራ ሁለት", "አሥራ ሦስት", "አሥራ አራት"];
+
+/**
+ * Several reminders for one subscriber at the same send time, as one message:
+ * a heading with the count, then each program with its own header (soonest
+ * first), then the invitation once. One reminder gives the usual reminderMessage.
+ */
+export function combinedReminderMessage(items: readonly { event: JubileeEvent; offsetDays: ReminderOffsetDays }[]): string {
+  if (items.length === 1) return reminderMessage(items[0].event, items[0].offsetDays);
+  const lines = [`🔔 <b>የ${COUNT_WORDS[items.length] ?? items.length} መርሐግብሮች ማሳሰቢያ</b>`];
+  for (const { event, offsetDays } of items) lines.push("", `⏰ <b>${REMINDER_HEADERS[offsetDays]}</b>`, eventDetails(event));
+  lines.push("", INVITATION);
+  return lines.join("\n");
 }
 
 export type KeyButton = { text: string; data: string } | { text: string; webAppUrl: string };
@@ -259,7 +292,7 @@ export function adminSummary(counts: RunCounts, now: number): string {
   return (
     `📬 ማሳሰቢያዎች (${formatEthiopianWeekdayMonthDay(now)} ${ethiopianTimeLabel(hour, minute)})፦ ` +
     `${counts.sent} ተልኳል፣ ${counts.skipped} ጊዜው አልፎ ቀርቷል፣ ${counts.failed} አልተሳካም፣ ` +
-    `${counts.newlyInactive} ተጠቃሚ ቦቱን አቁመዋል።`
+    `${counts.newlyInactive} ተጠቃሚዎች መልእክቶቻችንን አግደዋል።`
   );
 }
 

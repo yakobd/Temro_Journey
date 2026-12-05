@@ -1,10 +1,13 @@
 /**
  * PM2 processes for the server (see DEPLOY.md). From the project root:
  *
- *   pm2 start deploy/ecosystem.config.cjs     first time
- *   pm2 reload deploy/ecosystem.config.cjs    after an update (deploy/update.sh does this)
+ *   bash deploy/update.sh     builds a release, then runs pm2 start (first time) or pm2 reload
  *
- * Both read the project's .env (Next.js and bot/env.ts load it themselves).
+ * Both apps run in ~/temro80-releases/current, the symlink deploy/update.sh
+ * switches to each new release (DEPLOY.md, "Updating"). A reload or restart
+ * therefore always starts the live release. TEMRO80_APP_DIR overrides the folder.
+ *
+ * Both read the release's .env, a link to ~/temro80/.env (Next.js and bot/env.ts load it themselves).
  * Logs go to ~/logs/temro80 (create it once: mkdir -p ~/logs/temro80);
  * pm2-logrotate rotates them.
  */
@@ -13,7 +16,8 @@
 const os = require("node:os");
 const path = require("node:path");
 
-const ROOT = path.resolve(__dirname, "..");
+// The symlink itself, not the folder it points to now: resolved anew at every (re)start.
+const ROOT = process.env.TEMRO80_APP_DIR || path.join(os.homedir(), "temro80-releases", "current");
 const LOGS = path.join(os.homedir(), "logs", "temro80");
 
 module.exports = {

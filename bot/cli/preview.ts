@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import { formatEthiopianLong, toAddis } from "../../src/lib/ethiopian-date";
 import { getPrisma } from "../../src/lib/db";
 import { reminderDeadline, reminderSchedule } from "../../src/lib/reminders";
+import { groupBySendTime } from "../due";
 import { describeReminder, findDueReminders } from "../reminder-run";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -71,8 +72,12 @@ async function main() {
       );
     }
 
-    console.log(`\nWould send now (${data.result.due.length}):`);
-    for (const r of data.result.due) console.log(`  ${describeReminder(r, data)}`);
+    const batches = groupBySendTime(data.result.due);
+    console.log(`\nWould send now (${data.result.due.length} reminders in ${batches.length} messages):`);
+    for (const b of batches) {
+      const what = b.reminders.map((r) => describeReminder(r, data)).join("\n    + ");
+      console.log(`  ${what}${b.reminders.length > 1 ? `\n    (one message with ${b.reminders.length} reminders)` : ""}`);
+    }
     if (data.result.due.length === 0) console.log("  nobody");
 
     if (data.result.missed.length > 0) {

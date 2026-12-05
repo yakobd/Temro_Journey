@@ -1,11 +1,14 @@
 /**
- * One reminder run: load the data, work out what is due (dueReminders), then
+ * One reminder run: load the data, work out what is due (dueReminders), group
+ * it into one message per subscriber and send time (groupBySendTime), then
  * claim and send each reminder exactly once.
  *
  * Exactly once: the ReminderLog row is inserted before sending, and its
  * unique (subscriber, event, offset) constraint decides who sends. If the
  * send fails for a temporary reason the claim is deleted so the next run
  * retries; if the user blocked the bot, they are set inactive and the claim stays.
+ * A message with several reminders claims them all first and treats them as
+ * one: all released on a temporary failure, all kept when the user blocked us.
  *
  * Shutdown: once `stopClaiming` is aborted, no new reminder is claimed (the
  * next run, e.g. at startup after a restart, picks them up), and the sends
@@ -19,10 +22,10 @@ import type { Api } from "grammy";
 import { Prisma, type Event, type PrismaClient, type Subscriber } from "../src/generated/prisma/client";
 import { toJubileeEvent, type JubileeEvent } from "../src/lib/events";
 import { classifySendError } from "./api";
-import { dueReminders, type DueReminder, type DueResult } from "./due";
+import { dueReminders, groupBySendTime, type DueReminder, type DueResult } from "./due";
 import { toInlineKeyboard } from "./keyboard";
 import { log } from "./log";
-import { reminderButtons, reminderMessage, type RunCounts } from "./messages";
+import { combinedReminderMessage, reminderButtons, type RunCounts } from "./messages";
 
 /** grammY types its signal with the abort-controller shim; a standard AbortSignal works at runtime. */
 type ApiSignal = Parameters<Api["sendMessage"]>[3];
@@ -72,6 +75,10 @@ export function describeReminder(r: DueReminder, data: ReminderData): string {
   return `${event} -${r.offsetDays}d -> ${who}`;
 }
 
+async function releaseClaims(db: PrismaClient, ids: readonly number[]): Promise<void> {
+  if (ids.length > 0) await db.reminderLog.deleteMany({ where: { id: { in: [...ids] } } });
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }
@@ -88,6 +95,8 @@ async function forEachLimited<T>(items: readonly T[], limit: number, work: (item
 export interface RunResult extends RunCounts {
   now: number;
   due: number;
+  /** Telegram messages sent (several reminders at one send time share a message) */
+  messages: number;
   /** Already claimed by another run (should not happen with one bot process) */
   alreadyClaimed: number;
   /** Not claimed because the bot is shutting down; the next run sends them */
@@ -121,6 +130,7 @@ export async function runReminders({
   const counts: RunResult = {
     now,
     due: due.length,
+    messages: 0,
     sent: 0,
     skipped: missed.length,
     failed: 0,
@@ -133,53 +143,69 @@ export async function runReminders({
 
   for (const m of missed) log.warn(`Skipped, past the 21:00 deadline: ${describeReminder(m, data)}`);
 
-  await forEachLimited(due, concurrency, async (r) => {
-    const event = data.events.get(r.eventId)!;
-    const subscriber = data.subscribers.get(r.subscriberId)!;
+  // One message per (subscriber, send time); each reminder in it keeps its own ReminderLog claim.
+  const batches = groupBySendTime(due);
+
+  await forEachLimited(batches, concurrency, async (batch) => {
+    const subscriber = data.subscribers.get(batch.subscriberId)!;
     if (unreachable.has(subscriber.id)) return;
     if (stopClaiming?.aborted) {
-      counts.notStarted++;
+      counts.notStarted += batch.reminders.length;
       return;
     }
 
-    let claimId: number;
-    try {
-      const claim = await db.reminderLog.create({
-        data: { subscriberId: r.subscriberId, eventId: r.eventId, offsetDays: r.offsetDays },
-        select: { id: true },
-      });
-      claimId = claim.id;
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        counts.alreadyClaimed++;
-        return;
+    // Claim every reminder of the message first. One claimed elsewhere is left out;
+    // the message carries the ones this run claimed.
+    const claimed: { r: DueReminder; claimId: number }[] = [];
+    for (const r of batch.reminders) {
+      try {
+        const claim = await db.reminderLog.create({
+          data: { subscriberId: r.subscriberId, eventId: r.eventId, offsetDays: r.offsetDays },
+          select: { id: true },
+        });
+        claimed.push({ r, claimId: claim.id });
+      } catch (err) {
+        if (isUniqueViolation(err)) {
+          counts.alreadyClaimed++;
+          continue;
+        }
+        // Unexpected database error: give back what this message claimed, so the next run sends it.
+        await releaseClaims(db, claimed.map((c) => c.claimId));
+        throw err;
       }
-      throw err;
     }
+    if (claimed.length === 0) return;
 
+    const what = claimed.map((c) => describeReminder(c.r, data)).join(" + ");
+    const text = combinedReminderMessage(
+      claimed.map((c) => ({ event: data.events.get(c.r.eventId)!.jubilee, offsetDays: c.r.offsetDays })),
+    );
     try {
       await api.sendMessage(
         Number(subscriber.chatId),
-        reminderMessage(event.jubilee, r.offsetDays),
+        text,
         { parse_mode: "HTML", reply_markup: keyboard, link_preview_options: { is_disabled: true } },
         abortSends as ApiSignal,
       );
-      counts.sent++;
-      log.info(`Sent: ${describeReminder(r, data)}`);
+      counts.sent += claimed.length;
+      counts.messages++;
+      log.info(`Sent${claimed.length > 1 ? ` (${claimed.length} in one message)` : ""}: ${what}`);
     } catch (err) {
       const kind = classifySendError(err);
       if (kind === "unreachable") {
+        // Keep every claim: these reminders are not retried for someone who blocked us.
         unreachable.add(subscriber.id);
         await db.subscriber.update({ where: { id: subscriber.id }, data: { active: false } });
         counts.newlyInactive++;
-        log.warn(`Unreachable (blocked the bot or chat gone), set inactive: ${describeReminder(r, data)}`, String(err));
+        log.warn(`Unreachable (blocked the bot or chat gone), set inactive: ${what}`, String(err));
       } else if (kind === "temporary") {
-        await db.reminderLog.delete({ where: { id: claimId } });
-        counts.failed++;
-        log.warn(`Temporary failure, will retry on the next run: ${describeReminder(r, data)}`, String(err));
+        // Release every claim of the message, so the next run sends all of it again.
+        await releaseClaims(db, claimed.map((c) => c.claimId));
+        counts.failed += claimed.length;
+        log.warn(`Temporary failure, will retry on the next run: ${what}`, String(err));
       } else {
-        counts.failed++;
-        log.error(`Permanent failure, not retrying: ${describeReminder(r, data)}`, err);
+        counts.failed += claimed.length;
+        log.error(`Permanent failure, not retrying: ${what}`, err);
       }
     }
   });

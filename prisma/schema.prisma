@@ -42,6 +42,7 @@ model Event {
 
   subscriptions Subscription[]
   reminderLogs  ReminderLog[]
+  audits        AdminAudit[]
 
   @@index([published, startsAt])
 }
@@ -93,4 +94,36 @@ model ReminderLog {
 
   @@unique([subscriberId, eventId, offsetDays])
   @@index([eventId])
+}
+
+/// One-time admin login link from the bot's /admin command: valid 10 minutes, single use.
+/// Only a SHA-256 hash of the token is stored; the token itself exists only in the link.
+model AdminLoginToken {
+  id             Int       @id @default(autoincrement())
+  tokenHash      String    @unique
+  telegramUserId BigInt
+  /// Who asked for it, for the session and the audit log
+  firstName      String
+  username       String?
+  expiresAt      DateTime  @db.Timestamptz(3)
+  usedAt         DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+/// One saved edit of a program on the admin page: who, when, and each changed field.
+model AdminAudit {
+  id             Int      @id @default(autoincrement())
+  eventId        Int
+  telegramUserId BigInt
+  /// The admin's name at the time (Telegram first name, plus @username if any)
+  adminName      String
+  /// [{ field, old, new }] with JSON values (startsAt as an ISO string)
+  changes        Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, createdAt])
 }

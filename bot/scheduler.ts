@@ -76,7 +76,7 @@ export function startReminderScheduler({
           abortSends: abortSends.signal,
         });
         log.info(
-          `Reminder run (${reason}): ${r.due} due, ${r.sent} sent, ${r.skipped} skipped, ${r.failed} failed, ` +
+          `Reminder run (${reason}): ${r.due} due, ${r.sent} sent in ${r.messages} messages, ${r.skipped} skipped, ${r.failed} failed, ` +
             `${r.newlyInactive} newly inactive${r.alreadyClaimed ? `, ${r.alreadyClaimed} already claimed` : ""}` +
             `${r.notStarted ? `, ${r.notStarted} left for the next run (shutting down)` : ""}.`,
         );

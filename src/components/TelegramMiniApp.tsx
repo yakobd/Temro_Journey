@@ -1,24 +1,39 @@
 "use client";
 
-import Script from "next/script";
-import { TELEGRAM_WEB_APP_SCRIPT, telegramWebApp } from "@/lib/telegram-webapp";
+import { useEffect } from "react";
+import { TELEGRAM_WEB_APP_SCRIPT, openedInTelegram, telegramWebApp } from "@/lib/telegram-webapp";
 
 /** Header colour inside Telegram: the brand maroon of the nav card. */
 const HEADER_COLOR = "#5A1A14";
 
-/** Telegram Mini App setup. Inside Telegram: full height, maroon header. Outside: nothing happens. */
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Telegram Mini App setup. Opened as a Mini App: load telegram-web-app.js,
+ * then full height and a maroon header. Anywhere else: no Telegram script
+ * loads at all, so nothing extra is fetched or logged.
+ */
 export function TelegramMiniApp() {
-  return (
-    <Script
-      src={TELEGRAM_WEB_APP_SCRIPT}
-      strategy="afterInteractive"
-      onReady={() => {
-        const wa = telegramWebApp();
-        if (!wa) return;
-        wa.ready();
-        wa.expand();
-        if (wa.isVersionAtLeast("6.1")) wa.setHeaderColor(HEADER_COLOR);
-      }}
-    />
-  );
+  useEffect(() => {
+    if (!openedInTelegram(window.location.hash, sessionStore())) return;
+    if (document.querySelector(`script[src="${TELEGRAM_WEB_APP_SCRIPT}"]`)) return;
+    const script = document.createElement("script");
+    script.src = TELEGRAM_WEB_APP_SCRIPT;
+    script.async = true;
+    script.onload = () => {
+      const wa = telegramWebApp();
+      if (!wa) return;
+      wa.ready();
+      wa.expand();
+      if (wa.isVersionAtLeast("6.1")) wa.setHeaderColor(HEADER_COLOR);
+    };
+    document.head.appendChild(script);
+  }, []);
+  return null;
 }

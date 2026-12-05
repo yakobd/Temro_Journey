@@ -61,12 +61,9 @@ function fakeDb(subscriberCount: number) {
         logs.push(row);
         return { id: row.id };
       },
-      delete: async ({ where }: { where: { id: number } }) => {
-        logs.splice(
-          logs.findIndex((l) => l.id === where.id),
-          1,
-        );
-        return {};
+      deleteMany: async ({ where }: { where: { id: { in: number[] } } }) => {
+        for (const id of where.id.in) logs.splice(logs.findIndex((l) => l.id === id), 1);
+        return { count: where.id.in.length };
       },
     },
   };
@@ -150,6 +147,7 @@ describe("scheduler.stop", () => {
   const result = (extra: Partial<RunResult> = {}): RunResult => ({
     now: NOW,
     due: 0,
+    messages: 0,
     sent: 0,
     skipped: 0,
     failed: 0,

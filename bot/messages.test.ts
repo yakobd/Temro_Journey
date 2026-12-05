@@ -3,8 +3,10 @@ import { eventsFromJson } from "../src/lib/events-json";
 import { reminderSchedule } from "../src/lib/reminders";
 import {
   COMMANDS,
+  HELP_MESSAGE,
   INVITATION,
   adminError,
+  adminLoginMessage,
   adminSummary,
   escapeHtml,
   eventDetails,
@@ -263,12 +265,28 @@ describe("admin messages", () => {
     expect(text).toContain("12 ተልኳል");
     expect(text).toContain("1 ጊዜው አልፎ ቀርቷል");
     expect(text).toContain("2 አልተሳካም");
-    expect(text).toContain("3 ተጠቃሚ ቦቱን አቁመዋል");
+    expect(text).toContain("3 ተጠቃሚዎች መልእክቶቻችንን አግደዋል");
+    expect(text).not.toMatch(/ቦት/);
     expectHouseStyle(text);
   });
 
   it("alerts on errors, trimmed", () => {
     expect(adminError("boom")).toContain("boom");
     expect(adminError("x".repeat(2000)).length).toBeLessThan(600);
+  });
+});
+
+describe("admin login message", () => {
+  it("shows the link escaped, says it is single-use for ten minutes, in Amharic", () => {
+    const text = adminLoginMessage("https://example.org/admin/login?token=abc_DEF-123&x=<1>");
+    expect(text).toContain("https://example.org/admin/login?token=abc_DEF-123&amp;x=&lt;1&gt;");
+    expect(text).toContain("ለአሥር ደቂቃ ብቻ");
+    expect(text).toContain("አንድ ጊዜ ብቻ");
+    expect(text.replace(/https?:\/\/\S+/, "")).not.toMatch(/[A-Za-z]{2,}/);
+  });
+
+  it("is never advertised: /admin is in neither the help text nor the command menu", () => {
+    expect(HELP_MESSAGE).not.toContain("admin");
+    expect(COMMANDS.map((c) => c.command as string)).not.toContain("admin");
   });
 });

@@ -5,7 +5,8 @@
  * A reminder (subscriber, event, offset) is due at `now` when:
  *  - the event is published, and the subscriber is active;
  *  - its send time (reminderSchedule: 09:00 Addis 14, 7 and 3 days before, and
- *    18:00 the evening before) has come, *    and the 21:00 catch-up deadline that day has not passed;
+ *    18:00 the evening before) has come, and the 21:00 catch-up deadline that
+ *    day has not passed;
  *  - the subscriber asked for it before the send time: a Subscription created
  *    earlier, or subscribedAll turned on earlier. This uses reminderPlan, the
  *    same function the bot uses to promise dates, so promises and sends agree;
@@ -110,4 +111,31 @@ export function dueReminders(
 
   const order = (a: DueReminder, b: DueReminder) => a.at - b.at || a.eventId - b.eventId || a.subscriberId - b.subscriberId;
   return { due: due.sort(order), missed: missed.sort(order) };
+}
+
+/** One message to one subscriber: every reminder they have due at the same send time. */
+export interface DueBatch {
+  subscriberId: number;
+  at: number;
+  /** Soonest program first (smallest offset); one or more */
+  reminders: DueReminder[];
+}
+
+/**
+ * Group due reminders into messages: one per (subscriber, send time). With
+ * programs on consecutive Sundays, the 7-day reminder of one and the 14-day
+ * reminder of the next fall on the same Sunday at 09:00; they go out together.
+ * Reminders of the same subscriber at different send times (a missed 09:00
+ * caught up at 18:00) stay separate messages. Order follows `due`.
+ */
+export function groupBySendTime(due: readonly DueReminder[]): DueBatch[] {
+  const batches = new Map<string, DueBatch>();
+  for (const r of due) {
+    const k = `${r.subscriberId}:${r.at}`;
+    const batch = batches.get(k);
+    if (batch) batch.reminders.push(r);
+    else batches.set(k, { subscriberId: r.subscriberId, at: r.at, reminders: [r] });
+  }
+  for (const b of batches.values()) b.reminders.sort((x, y) => x.offsetDays - y.offsetDays || x.eventId - y.eventId);
+  return [...batches.values()];
 }

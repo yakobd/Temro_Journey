@@ -1,0 +1,226 @@
+"use client";
+
+import Image from "next/image";
+import { useActionState, useState, type ChangeEvent } from "react";
+import {
+  FIELD_LABELS,
+  datePreview,
+  formWarnings,
+  timePreview,
+  type EventFormInput,
+  type FormField,
+  type WarningContext,
+} from "@/lib/admin/event-form";
+import { TIME_TBA, VENUE_TBA } from "@/lib/event-display";
+import { saveEvent } from "./actions";
+import { INITIAL_SAVE_STATE } from "./save-state";
+import styles from "./admin.module.css";
+
+/** Same limits as the server (src/lib/admin/photo.ts); checked here first to save a slow upload. */
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+interface Props {
+  slug: string;
+  initial: EventFormInput;
+  /** updatedAt when the page was loaded, to catch a conflicting edit by another admin */
+  version: string;
+  context: WarningContext;
+}
+
+export function EventForm({ slug, initial, version, context }: Props) {
+  const [values, setValues] = useState(initial);
+  const [state, formAction, pending] = useActionState(saveEvent.bind(null, slug), INITIAL_SAVE_STATE);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const set = (field: FormField) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const value = e.target instanceof HTMLInputElement && e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    setValues((v) => ({ ...v, [field]: value }));
+  };
+
+  const warnings = formWarnings(values, context);
+  const errors = state.errors;
+  const date = datePreview(values.date);
+  const time = timePreview(values.time);
+
+  async function uploadPhoto(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPhotoError(null);
+    if (!PHOTO_TYPES.includes(file.type)) return setPhotoError("የ jpg፣ png ወይም webp ፎቶ ብቻ ይስቀሉ።");
+    if (file.size > MAX_PHOTO_BYTES) return setPhotoError("ፎቶው ከአምስት ሜጋባይት መብለጥ የለበትም።");
+
+    setPhotoBusy(true);
+    try {
+      const body = new FormData();
+      body.append("slug", slug);
+      body.append("photo", file);
+      const res = await fetch("/api/admin/photo", { method: "POST", body });
+      const json = (await res.json().catch(() => ({}))) as { path?: string; error?: string };
+      if (!res.ok || !json.path) setPhotoError(json.error ?? "ፎቶውን መስቀል አልተቻለም፤ እንደገና ይሞክሩ።");
+      else setValues((v) => ({ ...v, speakerPhoto: json.path! }));
+    } catch {
+      setPhotoError("ፎቶውን መስቀል አልተቻለም፤ ኢንተርኔቱን አረጋግጠው እንደገና ይሞክሩ።");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  const text = (field: FormField, props: { hint?: string; placeholder?: string; multiline?: boolean; required?: boolean } = {}) => (
+    <label className={styles.field}>
+      <span className={styles.label}>{FIELD_LABELS[field]}</span>
+      {props.multiline ? (
+        <textarea
+          className={`${styles.textarea} ${errors[field] ? styles.invalid : ""}`}
+          name={field}
+          value={values[field] as string}
+          onChange={set(field)}
+          placeholder={props.placeholder}
+          aria-invalid={!!errors[field]}
+        />
+      ) : (
+        <input
+          className={`${styles.input} ${errors[field] ? styles.invalid : ""}`}
+          name={field}
+          value={values[field] as string}
+          onChange={set(field)}
+          placeholder={props.placeholder}
+          required={props.required}
+          aria-invalid={!!errors[field]}
+        />
+      )}
+      {props.hint && <span className={styles.hint}>{props.hint}</span>}
+      {errors[field] && <span className={styles.error}>{errors[field]}</span>}
+    </label>
+  );
+
+  return (
+    <form action={formAction} className={styles.form} noValidate>
+      <input type="hidden" name="version" value={state.version ?? version} />
+      <input type="hidden" name="speakerPhoto" value={values.speakerPhoto} />
+
+      <fieldset className={styles.fieldset}>
+        <legend>ስም</legend>
+        {text("title", { required: true })}
+        {text("shortTitle", { required: true, hint: "በካርታው ማረፊያ፣ በቴሌግራም መልእክቶችና በማሳሰቢያዎቹ ላይ የሚታይ አጭር ስም።" })}
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>ቀንና ሰዓት</legend>
+        <label className={styles.field}>
+          <span className={styles.label}>{FIELD_LABELS.date}</span>
+          <input
+            type="date"
+            className={`${styles.input} ${errors.date ? styles.invalid : ""}`}
+            name="date"
+            value={values.date}
+            onChange={set("date")}
+            required
+          />
+          <span className={styles.preview} aria-live="polite">
+            {date ?? "—"}
+          </span>
+          {errors.date && <span className={styles.error}>{errors.date}</span>}
+        </label>
+        <label className={styles.field}>
+          <span className={styles.label}>{FIELD_LABELS.time}</span>
+          <input
+            type="time"
+            step={60}
+            className={`${styles.input} ${errors.time ? styles.invalid : ""}`}
+            name="time"
+            value={values.time}
+            onChange={set("time")}
+            required
+          />
+          <span className={styles.preview} aria-live="polite">
+            {time ? `በኢትዮጵያ ሰዓት፦ ${time}` : "—"}
+          </span>
+          {errors.time && <span className={styles.error}>{errors.time}</span>}
+        </label>
+        <label className={styles.check}>
+          <input type="checkbox" name="startTimeConfirmed" checked={values.startTimeConfirmed} onChange={set("startTimeConfirmed")} />
+          <span>
+            {FIELD_LABELS.startTimeConfirmed}
+            <small>ካልተረጋገጠ ገጹና የቴሌግራም መልእክቶቹ «{TIME_TBA}» ይላሉ፤ ቆጠራው ግን ወደዚህ ሰዓት ይቀጥላል።</small>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>ቦታና ዝርዝር</legend>
+        {text("venue", { hint: `ባዶ ከሆነ «${VENUE_TBA}» ይታያል።` })}
+        {text("topic")}
+        {text("topicSubtitle")}
+        {text("parts", { multiline: true, placeholder: "ሀ) …\nለ) …" })}
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>ተናጋሪ</legend>
+        {text("speakerTitle", { placeholder: "ለምሳሌ፦ ፕሮፌሰር" })}
+        {text("speakerName")}
+        <div className={styles.field}>
+          <span className={styles.label}>{FIELD_LABELS.speakerPhoto}</span>
+          <div className={styles.photoRow}>
+            {values.speakerPhoto ? (
+              <Image src={values.speakerPhoto} alt="" width={88} height={88} className={styles.photo} unoptimized />
+            ) : (
+              <span className={styles.photoEmpty}>ፎቶ የለም</span>
+            )}
+            <label className={styles.fileLabel}>
+              {photoBusy ? "በመስቀል ላይ…" : values.speakerPhoto ? "ፎቶ ቀይር" : "ፎቶ ስቀል"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} disabled={photoBusy} />
+            </label>
+            {values.speakerPhoto && (
+              <button type="button" className={styles.btn} onClick={() => setValues((v) => ({ ...v, speakerPhoto: "" }))}>
+                አስወግድ
+              </button>
+            )}
+          </div>
+          <span className={styles.hint}>jpg፣ png ወይም webp፣ እስከ አምስት ሜጋባይት። ፎቶው ካሬ ሆኖ ይቆረጣል። ለውጡ «አስቀምጥ» ሲጫኑ ይመዘገባል።</span>
+          {(photoError ?? errors.speakerPhoto) && <span className={styles.error}>{photoError ?? errors.speakerPhoto}</span>}
+        </div>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>ሌላ</legend>
+        <label className={styles.check}>
+          <input type="checkbox" name="published" checked={values.published} onChange={set("published")} />
+          <span>
+            {FIELD_LABELS.published}
+            <small>ካልተመረጠ መርሐግብሩ ከካርታው፣ ከቴሌግራም መልእክቶቹና ከማሳሰቢያዎቹ ይደበቃል።</small>
+          </span>
+        </label>
+        {text("note", { multiline: true })}
+      </fieldset>
+
+      {warnings.length > 0 && (
+        <div className={styles.warnings} role="status">
+          <b>ልብ ይበሉ፦</b>
+          <ul>
+            {warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className={styles.saveBar}>
+        {state.message && (
+          <p
+            key={state.savedAt}
+            className={`${styles.status} ${state.status === "error" ? styles.bad : styles.ok}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+          </p>
+        )}
+        <button type="submit" className={styles.primary} disabled={pending || photoBusy}>
+          {pending ? "በማስቀመጥ ላይ…" : "አስቀምጥ"}
+        </button>
+      </div>
+    </form>
+  );
+}

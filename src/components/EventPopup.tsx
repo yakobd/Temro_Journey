@@ -70,7 +70,11 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
 
         {e.speaker && (
           <div className={styles.spk}>
-            {e.speaker.photo && <Image src={e.speaker.photo} alt="" width={76} height={76} />}
+            {e.speaker.photo && (
+              // Uploads from the admin page are already 480×480 WebP and are served by Nginx,
+              // outside Next.js, so the image optimizer must not fetch them.
+              <Image src={e.speaker.photo} alt="" width={76} height={76} unoptimized={e.speaker.photo.startsWith("/uploads/")} />
+            )}
             <div>
               <small>በ{e.speaker.title}</small>
               <b>{e.speaker.name}</b>
