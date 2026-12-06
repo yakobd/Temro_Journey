@@ -9,13 +9,14 @@ import {
   useRef,
   type PointerEvent as ReactPointerEvent,
   type Ref,
-  type RefObject,
 } from "react";
 import { daysUntil, ethiopianMonthName } from "@/lib/ethiopian-date";
 import { getNextEvent, journeyProgress, type EventStatus, type JubileeEvent } from "@/lib/events";
 import { MAP_BACKGROUND_SVG } from "@/lib/map-art";
+import { areaCentre, pointsInside, visibleArea, type MapInsets } from "@/lib/map-layout";
 import { monthThemeName, type MonthThemes } from "@/lib/month-themes";
 import { ROUTE_LENGTH, ROUTE_PATH, WORLD_H, WORLD_W, headingAt, labelBeside, pointAt, type Point } from "@/lib/route";
+import { MAP_DRAG_THRESHOLD_PX } from "@/lib/sheet-visibility";
 import { StopPin } from "./StopPin";
 import { YouAreHere } from "./YouAreHere";
 import styles from "./JourneyMap.module.css";
@@ -29,8 +30,8 @@ const LABELS_MIN_ZOOM = 0.45;
 const THEMES_MIN_ZOOM = 0.75;
 /** Below this zoom pin cards show the title only (except the next stop). */
 const COMPACT_ZOOM = 0.5;
-/** Width from which the layout puts the nav card and sheet on the left. */
-const WIDE_MIN = 900;
+/** "You are here" and the next stop count as in view this far (px) inside the visible area. */
+const IN_VIEW_MARGIN = 24;
 /** Long enough to cover the whole route in a dash pattern. */
 const DASH_FILL = Math.ceil(ROUTE_LENGTH * 2);
 
@@ -41,7 +42,15 @@ export interface JourneyMapHandle {
   home: (ms?: number) => void;
   /** Zoom around the centre of the visible map area. */
   zoomCentered: (factor: number) => void;
+  /**
+   * After the cards changed size (nav card expanded, sheet brought back): if "you are here"
+   * and the next stop were in view before and would now be behind a card, fly home.
+   */
+  keepInView: (before: MapInsets) => void;
 }
+
+/** What the user is doing to the map: a drag or pinch starting or ending, or one wheel step. */
+export type MapMove = "start" | "end" | "wheel";
 
 interface Props {
   events: readonly JubileeEvent[];
@@ -54,9 +63,10 @@ interface Props {
   /** Slug of the event whose popup is open. */
   openSlug: string | null;
   onSelect: (slug: string) => void;
-  /** The nav card and bottom sheet, to find the visible map area between them. */
-  navRef: RefObject<HTMLElement | null>;
-  sheetRef: RefObject<HTMLElement | null>;
+  /** Where the nav card and bottom sheet rest, to find the visible map area between them. */
+  getInsets: () => MapInsets;
+  /** The user drags, pinches or wheels the map (the sheet gets out of the way). */
+  onUserMove?: (move: MapMove) => void;
   ref?: Ref<JourneyMapHandle>;
 }
 
@@ -75,7 +85,7 @@ const homeZoom = () => (innerWidth < 600 ? 0.62 : 0.9);
  * you-are-here dot. Pan with drag, zoom with pinch or wheel. The camera is
  * applied directly to the DOM (no React re-render per frame), as in the prototype.
  */
-export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, navRef, sheetRef, ref }: Props) {
+export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, getInsets, onUserMove, ref }: Props) {
   // Positions in world units: one per pin, one per month label.
   const geometry = useMemo(() => {
     const t0 = events[0].startsAt;
@@ -107,6 +117,8 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
   const anim = useRef(0);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d: number; mx: number; my: number } | null>(null);
+  /** Where the current drag began, and whether it has moved past the tap threshold. */
+  const gesture = useRef<{ x: number; y: number; moving: boolean } | null>(null);
 
   /** Keep the camera inside the world plus margin. */
   const clampCamera = useCallback(() => {
@@ -144,12 +156,7 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
   }, [clampCamera, geometry]);
 
   /** Screen point at the centre of the map area left visible by the nav card and sheet. */
-  const viewCentre = useCallback(() => {
-    if (innerWidth >= WIDE_MIN) return { cx: (440 + innerWidth) / 2, cy: innerHeight / 2 };
-    const navBottom = navRef.current?.getBoundingClientRect().bottom ?? 0;
-    const sheetTop = sheetRef.current?.getBoundingClientRect().top ?? innerHeight;
-    return { cx: innerWidth / 2, cy: (navBottom + sheetTop) / 2 };
-  }, [navRef, sheetRef]);
+  const viewCentre = useCallback(() => areaCentre(visibleArea(getInsets())), [getInsets]);
 
   const fly = useCallback(
     (wx: number, wy: number, k: number, ms = 650) => {
@@ -196,6 +203,17 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
     [events, geometry],
   );
 
+  /** "You are here" and the next stop (or the finale), in screen pixels. */
+  const homePointsOnScreen = useCallback(
+    (t: number): Point[] => {
+      const next = getNextEvent(t, events);
+      const target = next ? geometry.pins[events.indexOf(next)] : geometry.pins[geometry.pins.length - 1];
+      const c = cam.current;
+      return [you.current, target].map((p) => ({ x: p.x * c.k + c.x, y: p.y * c.k + c.y }));
+    },
+    [events, geometry],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
@@ -214,8 +232,17 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
         const v = viewCentre();
         zoomAt(factor, v.cx, v.cy);
       },
+      keepInView(before) {
+        if (nowRef.current === null || !ready.current) return;
+        const points = homePointsOnScreen(nowRef.current);
+        const wasInView = pointsInside(points, visibleArea(before), IN_VIEW_MARGIN);
+        if (wasInView && !pointsInside(points, visibleArea(getInsets()), IN_VIEW_MARGIN)) {
+          const p = homeTarget(nowRef.current);
+          fly(p.x, p.y, cam.current.k);
+        }
+      },
     }),
-    [events, fly, geometry, homeTarget, viewCentre, zoomAt],
+    [events, fly, geometry, getInsets, homePointsOnScreen, homeTarget, viewCentre, zoomAt],
   );
 
   // Every tick: move the you-are-here dot, split the route into past and ahead,
@@ -255,14 +282,23 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY);
+      onUserMove?.("wheel");
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+  }, [zoomAt, onUserMove]);
 
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
   // ---- pan and pinch ----
+
+  /** The first real movement of a drag or pinch (not a tap). */
+  const startMoving = () => {
+    const g = gesture.current;
+    if (!g || g.moving) return;
+    g.moving = true;
+    onUserMove?.("start");
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest("[data-pin]")) return;
@@ -271,6 +307,8 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
     e.currentTarget.setAttribute("data-drag", "");
     cancelAnimationFrame(anim.current);
     pinch.current = null;
+    if (pointers.current.size === 1) gesture.current = { x: e.clientX, y: e.clientY, moving: false };
+    else startMoving(); // a second finger: a pinch
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -278,6 +316,8 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
     const prev = ptrs.get(e.pointerId);
     if (!prev) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (g && !g.moving && Math.hypot(e.clientX - g.x, e.clientY - g.y) > MAP_DRAG_THRESHOLD_PX) startMoving();
     if (ptrs.size === 1) {
       cam.current.x += e.clientX - prev.x;
       cam.current.y += e.clientY - prev.y;
@@ -298,9 +338,12 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    pointers.current.delete(e.pointerId);
+    if (!pointers.current.delete(e.pointerId)) return;
     pinch.current = null;
-    if (pointers.current.size === 0) e.currentTarget.removeAttribute("data-drag");
+    if (pointers.current.size > 0) return;
+    e.currentTarget.removeAttribute("data-drag");
+    if (gesture.current?.moving) onUserMove?.("end");
+    gesture.current = null;
   };
 
   return (

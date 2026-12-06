@@ -23,3 +23,12 @@
 .ctrl button:hover {
   background: var(--line);
 }
+
+/* A short map area (a phone on its side): one row; no room at all: out of the way. */
+.ctrl[data-layout="row"] {
+  flex-direction: row;
+}
+
+.ctrl[data-layout="hidden"] {
+  visibility: hidden;
+}

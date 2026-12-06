@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { controlsPlacement, type MapInsets } from "@/lib/map-layout";
 import { LocateIcon } from "./icons";
 import styles from "./MapControls.module.css";
 
@@ -8,30 +9,35 @@ interface Props {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onLocate: () => void;
-  /** The nav card: on phones the controls sit just below it. */
-  navRef: RefObject<HTMLElement | null>;
+  /** Where the nav card and the sheet rest: on phones the controls sit just below the card. */
+  getInsets: () => MapInsets;
+  /** The cards, watched for size changes (text wrapping, the program list opening). */
+  watch: readonly RefObject<HTMLElement | null>[];
+  /** Changes when the cards change state (nav card expanded, sheet put away). */
+  layoutKey: string;
 }
 
 /** Zoom in, zoom out and "back to where I am" buttons on the right edge. */
-export function MapControls({ onZoomIn, onZoomOut, onLocate, navRef }: Props) {
+export function MapControls({ onZoomIn, onZoomOut, onLocate, getInsets, watch, layoutKey }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const position = () => {
-      const nav = navRef.current;
-      if (!ref.current || !nav) return;
-      ref.current.style.top = `${innerWidth >= 900 ? 20 : nav.getBoundingClientRect().bottom + 12}px`;
+      const el = ref.current;
+      if (!el) return;
+      const p = controlsPlacement(getInsets());
+      el.style.top = `${p.top}px`;
+      el.setAttribute("data-layout", p.layout);
     };
     position();
     addEventListener("resize", position);
-    // The nav card changes height when its text wraps differently or the journey ends.
     const observer = new ResizeObserver(position);
-    if (navRef.current) observer.observe(navRef.current);
+    for (const r of watch) if (r.current) observer.observe(r.current);
     return () => {
       removeEventListener("resize", position);
       observer.disconnect();
     };
-  }, [navRef]);
+  }, [getInsets, watch, layoutKey]);
 
   return (
     <div ref={ref} className={styles.ctrl}>

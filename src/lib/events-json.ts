@@ -102,7 +102,6 @@ export function parseEventsFile(file: RawEventsFile): EventSeed[] {
   return seeds;
 }
 
-// TODO(open question): program 1's day (ኅዳር ፲፫) was read from a blurry flyer; confirm with the committee.
 export const EVENT_SEEDS: readonly EventSeed[] = parseEventsFile(rawFile as RawEventsFile);
 
 /** The published events from events.json in the UI shape, in date order and numbered. */

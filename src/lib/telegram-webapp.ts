@@ -12,6 +12,8 @@ interface TelegramWebApp {
   expand(): void;
   isVersionAtLeast(version: string): boolean;
   setHeaderColor(color: string): void;
+  /** Bot API 7.7+: stop vertical swipes from minimising the Mini App (the map and sheet use them). */
+  disableVerticalSwipes?(): void;
   openTelegramLink(url: string): void;
 }
 

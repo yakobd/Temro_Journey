@@ -10,3 +10,14 @@ export function splitDuration(ms: number): [number, number, number, number] {
 }
 
 export const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/**
+ * The compact nav card's one-line countdown: "10 ቀን 05:06:29", or "05:06:29" on the last day.
+ * Null (the client clock not known yet) gives placeholders.
+ */
+export function inlineCountdown(ms: number | null): string {
+  if (ms === null) return "--:--:--";
+  const [d, h, m, s] = splitDuration(ms);
+  const clock = `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+  return d > 0 ? `${d} ቀን ${clock}` : clock;
+}

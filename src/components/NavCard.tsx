@@ -1,9 +1,10 @@
 import type { Ref } from "react";
+import { inlineCountdown } from "@/lib/countdown";
 import { eventDateGregorian, eventDateLong } from "@/lib/event-display";
 import type { JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { Countdown } from "./Countdown";
-import { TurnIcon } from "./icons";
+import { ChevronIcon, TurnIcon } from "./icons";
 import styles from "./NavCard.module.css";
 
 interface Props {
@@ -11,15 +12,22 @@ interface Props {
   next: JubileeEvent | undefined;
   /** Null until the client clock is known. */
   now: number | null;
+  /** Compact (one row, the default) or the full card with the date line and countdown boxes. */
+  expanded: boolean;
+  onToggle: () => void;
   ref?: Ref<HTMLElement>;
 }
 
-/** Top card: where the journey is heading, and a live countdown. */
-export function NavCard({ next, now, ref }: Props) {
+/**
+ * Top card: where the journey is heading, and a live countdown. Compact by default so the
+ * map stays the hero; tapping it shows the full card (date line, four countdown boxes).
+ */
+export function NavCard({ next, now, expanded, onToggle, ref }: Props) {
   let label = "ቀጣይ መዳረሻ";
-  let name = " ";
-  let detail = " ";
+  let name = " ";
+  let detail = " ";
   let countdown: number | null | undefined = null; // undefined hides the countdown
+  let live = false;
 
   if (now !== null) {
     if (!next) {
@@ -28,7 +36,7 @@ export function NavCard({ next, now, ref }: Props) {
       detail = "ምስካየ ኅዙናን መድኃኔዓለም ገዳም";
       countdown = undefined;
     } else {
-      const live = now >= next.startsAt;
+      live = now >= next.startsAt;
       label = live ? "አሁን እየተካሄደ ነው" : `ቀጣይ መዳረሻ · ማረፊያ ${gz(next.order)}`;
       name = next.title;
       detail = `${eventDateLong(next)} · ${eventDateGregorian(next)}`;
@@ -37,18 +45,46 @@ export function NavCard({ next, now, ref }: Props) {
   }
 
   return (
-    <header ref={ref} className={styles.nav}>
-      <div className={styles.nt}>
-        <div className={styles.turn}>
-          <TurnIcon />
-        </div>
-        <div aria-live="polite">
-          <div className={styles.nl}>{label}</div>
-          <div className={styles.nn}>{name}</div>
-          <div className={styles.nd}>{detail}</div>
-        </div>
-      </div>
-      {countdown !== undefined && <Countdown ms={countdown} className={styles.cd} />}
+    <header ref={ref} className={styles.nav} data-expanded={expanded ? "" : undefined}>
+      <button type="button" className={styles.toggle} aria-expanded={expanded} onClick={onToggle}>
+        {expanded ? (
+          <>
+            <span className={styles.nt}>
+              <span className={styles.turn}>
+                <TurnIcon />
+              </span>
+              <span className={styles.text} aria-live="polite">
+                <span className={styles.nl}>{label}</span>
+                <span className={styles.nn}>{name}</span>
+                <span className={styles.nd}>{detail}</span>
+              </span>
+              <ChevronIcon className={styles.chev} />
+            </span>
+            {countdown !== undefined && <Countdown ms={countdown} className={styles.cd} as="span" />}
+          </>
+        ) : (
+          <span className={styles.row}>
+            <span className={styles.turnSmall}>
+              <TurnIcon />
+            </span>
+            <span className={styles.text} aria-live="polite">
+              <span className={styles.line}>
+                <span className={styles.nl}>{label}</span>
+                {/* While live the label says it; the countdown would only show zeros. */}
+                {countdown !== undefined && !live && (
+                  <span className={styles.inline} role="timer">
+                    {inlineCountdown(countdown)}
+                  </span>
+                )}
+              </span>
+              <span className={styles.line}>
+                <span className={styles.title}>{name}</span>
+                <ChevronIcon className={styles.chev} />
+              </span>
+            </span>
+          </span>
+        )}
+      </button>
     </header>
   );
 }

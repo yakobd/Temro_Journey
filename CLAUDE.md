@@ -74,6 +74,5 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 
 ## Open questions (do not guess; leave a TODO)
 
-- Exact day of program 1 (read as ኅዳር ፲፫ from a blurry flyer).
 - Times and venues for every program except program 2.
 - Domain name and Telegram bot username.

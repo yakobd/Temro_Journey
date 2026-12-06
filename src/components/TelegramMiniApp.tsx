@@ -32,6 +32,9 @@ export function TelegramMiniApp() {
       wa.ready();
       wa.expand();
       if (wa.isVersionAtLeast("6.1")) wa.setHeaderColor(HEADER_COLOR);
+      // Dragging the map or the sheet's handle down must not close the Mini App;
+      // users can still close it by swiping Telegram's header.
+      if (wa.isVersionAtLeast("7.7")) wa.disableVerticalSwipes?.();
     };
     document.head.appendChild(script);
   }, []);
