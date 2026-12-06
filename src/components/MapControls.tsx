@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, type RefObject } from "react";
 import { controlsPlacement, type MapInsets } from "@/lib/map-layout";
 import { LocateIcon } from "./icons";
 import styles from "./MapControls.module.css";
@@ -15,11 +15,14 @@ interface Props {
   watch: readonly RefObject<HTMLElement | null>[];
   /** Changes when the cards change state (nav card expanded, sheet put away). */
   layoutKey: string;
+  /** The controls' element, for the map to keep stop cards out from under it. */
+  elementRef: RefObject<HTMLDivElement | null>;
+  /** After the controls moved. */
+  onMoved?: () => void;
 }
 
 /** Zoom in, zoom out and "back to where I am" buttons on the right edge. */
-export function MapControls({ onZoomIn, onZoomOut, onLocate, getInsets, watch, layoutKey }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
+export function MapControls({ onZoomIn, onZoomOut, onLocate, getInsets, watch, layoutKey, elementRef: ref, onMoved }: Props) {
 
   useLayoutEffect(() => {
     const position = () => {
@@ -28,6 +31,7 @@ export function MapControls({ onZoomIn, onZoomOut, onLocate, getInsets, watch, l
       const p = controlsPlacement(getInsets());
       el.style.top = `${p.top}px`;
       el.setAttribute("data-layout", p.layout);
+      onMoved?.();
     };
     position();
     addEventListener("resize", position);
@@ -37,7 +41,7 @@ export function MapControls({ onZoomIn, onZoomOut, onLocate, getInsets, watch, l
       removeEventListener("resize", position);
       observer.disconnect();
     };
-  }, [getInsets, watch, layoutKey]);
+  }, [getInsets, watch, layoutKey, ref, onMoved]);
 
   return (
     <div ref={ref} className={styles.ctrl}>

@@ -142,7 +142,7 @@ describe("scheduler.stop", () => {
     db: {} as PrismaClient,
     api: { sendMessage: async () => ({}) } as unknown as Api,
     webAppUrl: null,
-    adminChatIds: [],
+    summaryChatIds: async () => [],
   };
   const result = (extra: Partial<RunResult> = {}): RunResult => ({
     now: NOW,

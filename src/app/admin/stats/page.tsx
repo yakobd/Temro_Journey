@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/admin/auth";
+import { requirePage } from "@/lib/admin/auth";
 import { stats } from "@/lib/admin/data";
 import { ethiopianTimeLabel, formatEthiopianWeekdayMonthDay, toAddis } from "@/lib/ethiopian-date";
 import { eventDateShort } from "@/lib/event-display";
@@ -13,7 +13,7 @@ import styles from "../admin.module.css";
 const OFFSET_HEADERS = { 14: "ሁለት ሳምንት", 7: "አንድ ሳምንት", 3: "ሦስት ቀን", 1: "አንድ ቀን" } as const;
 
 async function Stats() {
-  const admin = await requireAdmin();
+  const admin = await requirePage("/admin/stats");
   const s = await stats();
   const next = s.nextSend;
 

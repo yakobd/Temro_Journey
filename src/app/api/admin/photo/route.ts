@@ -1,4 +1,4 @@
-import { getAdmin } from "@/lib/admin/auth";
+import { adminFor } from "@/lib/admin/auth";
 import { ALLOWED_PHOTO_TYPES, MAX_PHOTO_BYTES, PHOTO_ERRORS, PhotoError, processPhoto, savePhoto } from "@/lib/admin/photo";
 import { getPrisma } from "@/lib/db";
 
@@ -15,8 +15,9 @@ const json = (body: object, status = 200) =>
  * other sites cannot post here with it.
  */
 export async function POST(request: Request) {
-  const admin = await getAdmin();
-  if (!admin) return json({ error: "ከአስተዳዳሪ ገጹ ወጥተዋል። በቴሌግራም አዲስ የመግቢያ አገናኝ ይጠይቁ።" }, 401);
+  const admin = await adminFor("uploadPhoto");
+  if (admin === "signed-out") return json({ error: "ከአስተዳዳሪ ገጹ ወጥተዋል። በቴሌግራም አዲስ የመግቢያ አገናኝ ይጠይቁ።" }, 401);
+  if (admin === "denied") return json({ error: "መርሐግብሮችን የማስተካከል ፈቃድ የለዎትም።" }, 403);
 
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_REQUEST_BYTES) return json({ error: PHOTO_ERRORS.tooBig }, 413);

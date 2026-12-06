@@ -7,6 +7,7 @@ import { Bot, GrammyError, InlineKeyboard, type Context } from "grammy";
 import type { PrismaClient, Subscriber } from "../src/generated/prisma/client";
 import { isAdminUser } from "../src/lib/admin-ids";
 import { createLoginToken, prismaTokenStore } from "../src/lib/admin/login-token";
+import { allAdminIds } from "../src/lib/admin/roles-db";
 import { getNextEvent } from "../src/lib/events";
 import { parseStartPayload } from "../src/lib/start-payload";
 import type { BotConfig } from "./config";
@@ -16,6 +17,12 @@ import {
   ADMIN_NOT_READY,
   BUTTONS,
   ERROR_MESSAGE,
+  FORGET_BUTTONS,
+  FORGET_CALLBACKS,
+  FORGET_CONFIRM,
+  FORGET_DONE,
+  FORGET_KEPT,
+  FORGET_NOTHING,
   HELP_MESSAGE,
   NO_UPCOMING,
   PROGRAM_GONE_TOAST,
@@ -36,6 +43,7 @@ import { encodeCallback, parseCallback, pickerPage, toggleSelection, type Select
 import {
   deactivate,
   findSubscriber,
+  forgetSubscriber,
   publishedEventBySlug,
   publishedEvents,
   saveSelection,
@@ -192,10 +200,33 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
     await ctx.reply(STOP_MESSAGE, HTML);
   });
 
-  // Admin login link. Anyone not in ADMIN_CHAT_IDS falls through to the help text below,
-  // exactly as for an unknown command, so the command stays unknown to them.
+  // /forget asks first; only the button deletes.
+  pm.command("forget", async (ctx) => {
+    await ctx.reply(FORGET_CONFIRM, {
+      ...HTML,
+      reply_markup: new InlineKeyboard().text(FORGET_BUTTONS.yes, FORGET_CALLBACKS.yes).row().text(FORGET_BUTTONS.no, FORGET_CALLBACKS.no),
+    });
+  });
+
+  pm.callbackQuery(FORGET_CALLBACKS.yes, async (ctx) => {
+    const deleted = await forgetSubscriber(db, ctx.from.id);
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(deleted ? FORGET_DONE : FORGET_NOTHING);
+    // Only the fact, never who: the user id is already in the update line above.
+    log.info(deleted ? "Subscriber deleted their data (/forget)." : "/forget: nothing stored.");
+  });
+
+  pm.callbackQuery(FORGET_CALLBACKS.no, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(FORGET_KEPT);
+  });
+
+  // Admin login link, for owners (ADMIN_CHAT_IDS) and the admins added on the dashboard, read
+  // from the database on every use. Anyone else falls through to the help text below, exactly
+  // as for an unknown command, so the command stays unknown to them.
   pm.command("admin", async (ctx, next) => {
-    if (!isAdminUser(ctx.from.id, config.adminChatIds)) return next();
+    const adminIds = await allAdminIds(db, config.adminChatIds);
+    if (!isAdminUser(ctx.from.id, adminIds)) return next();
     if (!config.adminBaseUrl) {
       log.warn("/admin: no address for the admin page; set WEBAPP_URL.");
       return ctx.reply(ADMIN_NOT_READY);
@@ -204,7 +235,7 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
       prismaTokenStore(db),
       { telegramUserId: ctx.from.id, firstName: ctx.from.first_name, username: ctx.from.username ?? null },
       Date.now(),
-      config.adminChatIds,
+      adminIds,
     );
     const url = `${config.adminBaseUrl}/admin/login?token=${token}`;
     // No link preview: Telegram would fetch the page. (The token is only used by a POST anyway.)

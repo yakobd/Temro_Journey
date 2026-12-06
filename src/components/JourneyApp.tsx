@@ -80,6 +80,9 @@ export function JourneyApp({ events, themes }: Props) {
   const navRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const peekRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  // Stop cards change side when the controls move over them.
+  const relayoutMap = useCallback(() => mapRef.current?.relayout(), []);
 
   const statuses = useMemo(() => (now === null ? null : events.map((e) => getStatus(e, now, events))), [events, now]);
   const next = now === null ? undefined : getNextEvent(now, events);
@@ -175,6 +178,7 @@ export function JourneyApp({ events, themes }: Props) {
         onSelect={openEvent}
         getInsets={getInsets}
         onUserMove={onUserMove}
+        controlsRef={controlsRef}
       />
 
       <NavCard ref={navRef} next={next} now={now} expanded={navExpanded} onToggle={toggleNavExpanded} />
@@ -183,6 +187,8 @@ export function JourneyApp({ events, themes }: Props) {
         getInsets={getInsets}
         watch={watchedCards}
         layoutKey={layoutKey}
+        elementRef={controlsRef}
+        onMoved={relayoutMap}
         onZoomIn={() => mapRef.current?.zoomCentered(ZOOM_STEP)}
         onZoomOut={() => mapRef.current?.zoomCentered(1 / ZOOM_STEP)}
         onLocate={() => mapRef.current?.home()}

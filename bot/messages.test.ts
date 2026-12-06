@@ -15,6 +15,14 @@ import {
   nextSendLines,
   programStatusLine,
   DETAILS_BUTTON,
+  FORGET_BUTTONS,
+  FORGET_CALLBACKS,
+  FORGET_CONFIRM,
+  FORGET_DONE,
+  FORGET_KEPT,
+  FORGET_NOTHING,
+  PRIVACY_LINE,
+  broadcastSummary,
   detailsButtons,
   reminderButtons,
   reminderLine,
@@ -40,7 +48,7 @@ function expectHouseStyle(text: string) {
   for (const wrong of ["መርኃግብር", "እሁድ", "ህዳር"]) expect(text).not.toContain(wrong);
   for (const emoji of ["📅", "🕘", "📍"]) expect(text).not.toContain(emoji);
   // Ignore HTML tags and /commands; anything else in Latin letters is an English word.
-  const words = text.replace(/<\/?b>/g, "").replace(/\/(start|next|my|stop)\b/g, "");
+  const words = text.replace(/<\/?b>/g, "").replace(/\/(start|next|my|stop|forget)\b/g, "");
   expect(words).not.toMatch(/[A-Za-z]/);
 }
 
@@ -207,7 +215,7 @@ describe("messages", () => {
   });
 
   it("registers Amharic command descriptions", () => {
-    expect(COMMANDS.map((c) => c.command)).toEqual(["start", "next", "my", "stop"]);
+    expect(COMMANDS.map((c) => c.command)).toEqual(["start", "next", "my", "stop", "forget"]);
     for (const c of COMMANDS) expect(c.description).toMatch(/[ሀ-፿]/);
   });
 });
@@ -304,5 +312,45 @@ describe("admin login message", () => {
   it("is never advertised: /admin is in neither the help text nor the command menu", () => {
     expect(HELP_MESSAGE).not.toContain("admin");
     expect(COMMANDS.map((c) => c.command as string)).not.toContain("admin");
+  });
+});
+
+describe("privacy and /forget", () => {
+  it("welcome says what we keep, why, and how to delete it", () => {
+    const text = welcomeMessage("አበበ", EVENTS);
+    expect(text).toContain(PRIVACY_LINE);
+    expect(PRIVACY_LINE).toContain("የቴሌግራም ስምዎን");
+    expect(PRIVACY_LINE).toContain("የተጠቃሚ ስምዎን");
+    expect(PRIVACY_LINE).toContain("መርሐግብሮች");
+    expect(PRIVACY_LINE).toContain("/forget");
+    // Before the picker prompt, which stays the last line.
+    expect(text.indexOf(PRIVACY_LINE)).toBeLessThan(text.indexOf("ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦"));
+    expect(text.split("\n").at(-1)).toBe("ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦");
+  });
+
+  it("is in the help text and the command menu", () => {
+    expect(HELP_MESSAGE).toContain("/forget");
+    expect(COMMANDS.find((c) => c.command === "forget")?.description).toBe("መረጃዬን አጥፋ");
+  });
+
+  it("asks before deleting, with two distinct buttons, in house style", () => {
+    expect(FORGET_CONFIRM).toContain("እርግጠኛ ነዎት?");
+    expect(FORGET_CALLBACKS.yes).not.toBe(FORGET_CALLBACKS.no);
+    for (const text of [FORGET_CONFIRM, FORGET_DONE, FORGET_NOTHING, FORGET_KEPT, FORGET_BUTTONS.yes, FORGET_BUTTONS.no]) expectHouseStyle(text);
+    expect(FORGET_DONE).toContain("/start");
+  });
+});
+
+describe("committee message summary", () => {
+  const counts = { sent: 40, failed: 1, blocked: 2, waiting: 0 };
+  it("names the audience and the counts in one line", () => {
+    const text = broadcastSummary({ id: 7, audience: "event", audienceEventShortTitle: "ያሬዳዊ ዜማ", counts });
+    expect(text).toBe("📢 የኮሚቴው መልእክት (#7፣ ለያሬዳዊ ዜማ ተመዝጋቢዎች) ተልኳል፦ 40 ደርሷል፣ 1 አልተሳካም፣ 2 መልእክቶቻችንን አግደዋል።");
+    expect(text).not.toContain("\n");
+  });
+
+  it("never names the person of a one-person message", () => {
+    expect(broadcastSummary({ id: 8, audience: "person", audienceEventShortTitle: null, counts })).toContain("ለአንድ ሰው");
+    expect(broadcastSummary({ id: 9, audience: "all", audienceEventShortTitle: null, counts })).toContain("ለሁሉም ተመዝጋቢዎች");
   });
 });

@@ -16,6 +16,7 @@ import {
 import { TIME_TBA, VENUE_TBA } from "@/lib/event-display";
 import { DETAILS_TBA } from "@/lib/event-page";
 import { createEvent, saveEvent } from "./actions";
+import { ChangeOfferBanner } from "./ChangeOfferBanner";
 import { LinesEditor } from "./LinesEditor";
 import { INITIAL_SAVE_STATE } from "./save-state";
 import styles from "./admin.module.css";
@@ -51,6 +52,9 @@ export function EventForm(props: Props) {
     editSlug === null ? createEvent : saveEvent.bind(null, editSlug),
     INITIAL_SAVE_STATE,
   );
+  // The save whose "tell subscribers?" offer was dismissed (each save brings its own).
+  const [dismissedOffer, setDismissedOffer] = useState(0);
+  const offer = state.status === "saved" && state.offer && dismissedOffer !== state.savedAt ? state.offer : null;
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -301,6 +305,7 @@ export function EventForm(props: Props) {
       )}
 
       <div className={styles.saveBar}>
+        {offer && <ChangeOfferBanner key={state.savedAt} offer={offer} onDismiss={() => setDismissedOffer(state.savedAt)} />}
         {state.message && (
           <p
             key={state.savedAt}

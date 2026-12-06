@@ -116,7 +116,7 @@ To test:
 - **By hand:** paste the link into Telegram Desktop or your phone's browser. In a chat with the bot you can also type `/start all` or `/start e_arts`.
 - **Check the database:** `npm run db:studio`, then look at `Subscriber` and `Subscription`.
 
-Bot commands: `/start`, `/next` (the next program and the time left), `/my` (your reminders), `/stop` (turn reminders off; `/start` turns them back on with your earlier choices). Admins also have `/admin` (see [Admin page](#admin-page)); it is not in the command menu, and for anyone else it behaves like an unknown command.
+Bot commands: `/start`, `/next` (the next program and the time left), `/my` (your reminders), `/stop` (turn reminders off; `/start` turns them back on with your earlier choices), `/forget` (after a confirm button, delete the subscriber and everything about them: subscriptions, reminder log, message deliveries). The welcome says in one line what is kept (Telegram name, username, chosen programs), why, and that `/forget` deletes it. Admins also have `/admin` (see [Admin page](#admin-page)); it is not in the command menu, and for anyone else it behaves like an unknown command.
 
 ## Reminders
 
@@ -138,11 +138,11 @@ Inside the bot process, in Addis Ababa time (node-cron): **every 30 minutes from
 
 ### Admin summary
 
-Set `ADMIN_CHAT_IDS` in `.env` to a comma-separated list of chat ids (your Telegram user id is your chat id with the bot; each admin must have pressed START once). After every run that sent, skipped or failed anything, each admin gets one line in Amharic, for example:
+The owners (`ADMIN_CHAT_IDS` in `.env`, a comma-separated list of chat ids; your Telegram user id is your chat id with the bot, and each must have pressed START once) and the admins who ticked "ማጠቃለያ በቴሌግራም" on the dashboard get the summaries. After every run that sent, skipped or failed anything, each gets one line in Amharic, for example:
 
 > 📬 ማሳሰቢያዎች (እሑድ ታኅሣሥ ፬ ከጠዋቱ 3:00)፦ 12 ተልኳል፣ 0 ጊዜው አልፎ ቀርቷል፣ 0 አልተሳካም፣ 2 ተጠቃሚዎች መልእክቶቻችንን አግደዋል።
 
-If a run fails unexpectedly (for example the database is down), the admins get a ⚠️ alert with the error.
+If a run fails unexpectedly (for example the database is down), they get a ⚠️ alert with the error.
 
 ### Testing without waiting for the real dates
 
@@ -164,27 +164,34 @@ The `--` is needed in Git Bash. PowerShell drops it, so there use the short form
 
 ## Admin page
 
-Committee members edit programs from their phones at `/admin`: names, date and time (with live Ethiopian date and clock previews), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether a program shows on the map, and a private note. `/admin/stats` shows counts only (subscribers, subscriptions and reminders per program, next send time). All admin copy is Amharic.
+Committee members edit programs from their phones at `/admin`: names, date and time (with live Ethiopian date and clock previews), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether a program shows on the map, and a private note. `/admin/stats` shows counts only (subscribers, subscriptions and reminders per program, next send time). `/admin/subscribers` lists the subscribers, `/admin/messages` sends committee messages, `/admin/admins` manages admins. All admin copy is Amharic.
 
-**Signing in, without passwords.** An admin (a Telegram id listed in `ADMIN_CHAT_IDS`) sends `/admin` to the bot. It replies with a link to `/admin/login?token=...` that works once, within ten minutes; only a SHA-256 hash of the token is stored (`AdminLoginToken`). The token is spent when "ግባ" is pressed (a POST), not when the page opens, so link previews cannot use it up. Signing in sets a signed, httpOnly, SameSite=Lax cookie for seven days (HMAC-SHA256 with `ADMIN_SESSION_SECRET`, Node `crypto`). Every admin page, server action and admin API checks the cookie **and** that the id is still in `ADMIN_CHAT_IDS`.
+**Owners and admins.** Owners are the ids in `ADMIN_CHAT_IDS`: every permission, and they cannot be removed from the dashboard (so nobody can lock everyone out). Owners add admins on "አስተዳዳሪዎች" by searching the subscriber list (the person must have sent `/start`); each admin has `canEditPrograms` (default on), `canSendMessages` (default off) and `receivesSummaries` (default off) in the `AdminUser` table. The rules are one table each for pages and actions in `src/lib/admin/permissions.ts`; `requirePage()` and `adminFor()` (`src/lib/admin/auth.ts`) look the user's role up in the database **on every request**, and a test checks that every admin page, server action and the photo route calls them with its own name. Every admin may see programs, subscribers and numbers; Telegram ids and admin management are for owners only. Changes to admins and messages are audited (`AdminAudit.subject` "admins" / "messages").
+
+**Signing in, without passwords.** An owner or admin sends `/admin` to the bot. It replies with a link to `/admin/login?token=...` that works once, within ten minutes; only a SHA-256 hash of the token is stored (`AdminLoginToken`). The token is spent when "ግባ" is pressed (a POST), not when the page opens, so link previews cannot use it up. Signing in sets a signed, httpOnly, SameSite=Lax cookie for seven days (HMAC-SHA256 with `ADMIN_SESSION_SECRET`, Node `crypto`). Every admin page, server action and admin API checks the cookie **and** that the id is still an owner or admin, with the permission that page or action needs.
 
 **Saving.** The form is checked again on the server, with Amharic messages. It warns (without blocking) about a date that is not a Sunday, date or time changes after reminders went out, past dates and committee spellings. A save writes an `AdminAudit` row (who, when, each field's old and new value; the last ten show on the program's page) and calls `updateTag("events")`, so the map shows the change on the next request. The bot reads the database directly, so it already does. If someone else saved the program meanwhile, the save is refused instead of overwriting.
+
+**Change notices.** After saving an upcoming program whose date, time, time confirmation, venue or published status changed, the form offers "ይህ ለውጥ ለ N ተመዝጋቢዎች ይነገር?" with a prefilled message (`src/lib/change-notice.ts`). "ቅድመ እይታና ላክ" opens the message page with it (audience in the query, text in the URL hash so a long message never hits a URL limit); it is **never** sent automatically.
+
+**Subscribers and messages.** `/admin/subscribers`: search by name or @username, 30 a page; join date in Ethiopian, active or stopped, programs, reminders received; Telegram ids for owners only; no export. `/admin/messages/new` writes a committee message (plain text, at most 1000 characters, HTML-escaped, under the fixed bold header "📢 የተምሮ ማስተማር 80ኛ ዓመት በዓል ኮሚቴ"), to everyone active, one program's subscribers (including "all programs") or one person, with an optional button to a program page or the map, a preview drawn like Telegram, the recipient count and a confirm step; a third message to the same audience within seven days is warned about, not blocked. The web app only inserts a `Broadcast` row. The bot (`bot/broadcast-sender.ts`, `bot/broadcast-run.ts`) checks the queue every 30 seconds and at startup: starting a message (queued → sending, from then on not cancellable) creates one `BroadcastDelivery` per recipient in one transaction; each send is claimed first (exactly once per person), temporary errors release the claim, blocked users are set inactive, claims older than ten minutes are marked failed. **No sends from 21:00 to 07:00 Addis**; a message waits until 07:00. When one is done, the summary recipients get a line. Rules shared by both sides: `src/lib/broadcast.ts`.
 
 **Photos.** jpg, png or webp up to 5 MB, uploaded to `/api/admin/photo`, cropped to 480×480 WebP with `sharp`, and written to `UPLOAD_DIR/speakers/`. In development the app serves `/uploads/...` itself (`src/app/uploads/[...path]/route.ts`; `./uploads` by default, ignored by git). In production Nginx serves them from disk and the route returns 404 (DEPLOY.md).
 
 **Trying it locally:**
 
-1. In `.env`, set `ADMIN_SESSION_SECRET` (`openssl rand -base64 48`), your Telegram id in `ADMIN_CHAT_IDS`, and `WEBAPP_URL` to the address of your dev server, e.g. `WEBAPP_URL=http://localhost:3000`. Sign-in links may use http; the Mini App buttons stay off for http, which is fine locally.
-2. Restart `npm run dev` and `npm run bot:dev` (both read `.env` at start).
+1. In `.env`, set `ADMIN_SESSION_SECRET` (`openssl rand -base64 48`), your Telegram id in `ADMIN_CHAT_IDS`, and `WEBAPP_URL` to the address of your dev server, e.g. `WEBAPP_URL=http://localhost:3000`. Sign-in links may use http; the Mini App buttons stay off for http, which is fine locally (messages then go out without a button).
+2. `npm run db:migrate` for the new tables, then restart `npm run dev` and `npm run bot:dev` (both read `.env` at start). Messages are sent only while the bot runs.
 3. Send `/admin` to your dev bot and open the link in the browser on the same computer.
+4. To try permissions, add a second Telegram account as an admin on "አስተዳዳሪዎች" (it must have sent `/start` to the dev bot first) and sign in with it in a private window.
 
 | Variable | What it is |
 | --- | --- |
-| `ADMIN_CHAT_IDS` | Telegram ids of the admins: reminder summaries, and who may sign in to `/admin`. Restart web and bot after changing it. |
+| `ADMIN_CHAT_IDS` | Telegram ids of the **owners**: every admin permission, summaries in Telegram, never removable from the dashboard. Other admins are added on the dashboard. Restart web and bot after changing it. |
 | `ADMIN_SESSION_SECRET` | Signs the admin cookie; at least 32 characters. Without it the sign-in page says the admin page is not set up. Changing it signs everyone out. |
 | `UPLOAD_DIR` | Folder for uploaded photos. Optional locally (`./uploads`); required in production (`/srv/temro80/uploads`). |
 
-Adding and removing admins on the server: [DEPLOY.md, "Admin page"](DEPLOY.md#admin-page).
+Adding and removing admins, subscribers, messages: [DEPLOY.md, "Admin page"](DEPLOY.md#admin-page).
 
 ## Share preview and QR code
 
@@ -196,4 +203,4 @@ Adding and removing admins on the server: [DEPLOY.md, "Admin page"](DEPLOY.md#ad
 
 ## Deployment
 
-The server setup (a shared Hostinger VPS: our two apps on Node 24 via nvm, next to other apps on the system Node 20, with the server's PM2, Nginx and Let's Encrypt for 80th.temro.org), updates, rollback, backups (database and uploaded photos), the admin page and adding admins are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.
+The server setup (a shared Hostinger VPS: our two apps on Node 24 via nvm, next to other apps on the system Node 20, with the server's PM2, Nginx and Let's Encrypt for 80th.temro.org), updates, rollback, backups (database and uploaded photos), the admin page and adding admins are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, bot, time }`: `bot` is `"down"` when the bot's heartbeat (written every minute to `BotHeartbeat`) is older than three minutes, and the status is 503 when the database or the bot is down, so an external uptime monitor catches either. The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.

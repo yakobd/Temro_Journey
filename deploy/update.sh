@@ -205,7 +205,10 @@ main() {
   echo "$(date -Is) ${live_commit:0:7} -> $short HEALTH CHECK FAILED ($(basename "$release"))" >> "$LOGS/deploys.log"
   back="${live_commit:0:7}"
   [ "$live_commit" = "none" ] && back="<commit>"
-  fail "No healthy answer from $HEALTH_URL after 60 s. See: pm2 logs temro80-web --lines 50. To go back (instant, no build): bash deploy/update.sh $back"
+  # The last answer, which says which part is down ("db" or "bot"); -f above hid it.
+  curl -sS --max-time 5 "$HEALTH_URL" || true
+  echo
+  fail "No healthy answer from $HEALTH_URL after 60 s. The answer just above says which part is down (db or bot). See: pm2 logs temro80-web --lines 50, pm2 logs temro80-bot --lines 50. To go back (instant, no build): bash deploy/update.sh $back"
 }
 
 main "${1:-}"

@@ -3,7 +3,8 @@ import { AUDIT_LABELS, formatAuditValue, isCreation } from "@/lib/admin/event-fo
 import { ethiopianMonthName, ethiopianTimeLabel, formatEthiopianWeekdayMonthDay, toAddis } from "@/lib/ethiopian-date";
 import styles from "./admin.module.css";
 
-function when(at: number): string {
+/** "እሑድ ኅዳር ፳፯ ከጠዋቱ 3:30" */
+export function when(at: number): string {
   const { hour, minute } = toAddis(at);
   return `${formatEthiopianWeekdayMonthDay(at)} ${ethiopianTimeLabel(hour, minute)}`;
 }

@@ -66,3 +66,46 @@ export function controlsPlacement(i: MapInsets): ControlsPlacement {
   if (room >= CONTROL_SIZE) return { top, layout: "row" };
   return { top, layout: "hidden" };
 }
+
+// ---------------------------------------------------------------------------
+// Stop cards
+
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Pins this close to the right edge show their card on the left (as in the prototype). */
+export const CARD_EDGE_ROOM = 200;
+/** Space kept between a stop card and the map controls. */
+export const CARD_CONTROLS_GAP = 6;
+
+/** A stop card around its pin, in screen pixels: its gap from the pin, its size and height. */
+export interface CardBox {
+  /** Distance between the pin and the card's near edge (the same on either side) */
+  gap: number;
+  width: number;
+  top: number;
+  bottom: number;
+}
+
+function hitsControls(left: number, right: number, card: CardBox, controls: Rect): boolean {
+  const g = CARD_CONTROLS_GAP;
+  return left < controls.right + g && right > controls.left - g && card.top < controls.bottom + g && card.bottom > controls.top - g;
+}
+
+/**
+ * Whether a stop's card goes on the left of its pin. Usually on the right, and on the left near
+ * the right edge (as in the prototype). If the usual side would sit under the map controls
+ * (+, −, locate) and the other side would not, the other side. `controls` is null while hidden.
+ */
+export function cardOnLeft(pinX: number, card: CardBox, viewportWidth: number, controls: Rect | null): boolean {
+  const usualLeft = pinX > viewportWidth - CARD_EDGE_ROOM;
+  if (!controls) return usualLeft;
+  const onRight = hitsControls(pinX + card.gap, pinX + card.gap + card.width, card, controls);
+  const onLeft = hitsControls(pinX - card.gap - card.width, pinX - card.gap, card, controls);
+  if (usualLeft) return !(onLeft && !onRight);
+  return onRight && !onLeft;
+}

@@ -20,7 +20,8 @@ export interface SchedulerOptions {
   db: PrismaClient;
   api: Api;
   webAppUrl: string | null;
-  adminChatIds: readonly number[];
+  /** Who gets the run summary and error alerts: owners, plus admins who asked for summaries. */
+  summaryChatIds: () => Promise<readonly number[]>;
   /** Replaces runReminders in tests. */
   run?: typeof runReminders;
 }
@@ -50,7 +51,7 @@ export function startReminderScheduler({
   db,
   api,
   webAppUrl,
-  adminChatIds,
+  summaryChatIds,
   run = runReminders,
 }: SchedulerOptions): ReminderScheduler {
   let current: Promise<void> | null = null;
@@ -81,11 +82,11 @@ export function startReminderScheduler({
             `${r.notStarted ? `, ${r.notStarted} left for the next run (shutting down)` : ""}.`,
         );
         if (r.sent + r.skipped + r.failed + r.newlyInactive > 0) {
-          await notifyAdmins(api, adminChatIds, adminSummary(r, r.now), abortSends.signal);
+          await notifyAdmins(api, await summaryChatIds(), adminSummary(r, r.now), abortSends.signal);
         }
       } catch (err) {
         log.error(`Reminder run (${reason}) failed:`, err);
-        await notifyAdmins(api, adminChatIds, adminError(err instanceof Error ? err.message : String(err)), abortSends.signal);
+        await notifyAdmins(api, await summaryChatIds(), adminError(err instanceof Error ? err.message : String(err)), abortSends.signal);
       } finally {
         current = null;
       }

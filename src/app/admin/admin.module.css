@@ -48,11 +48,16 @@
   max-width: 640px;
   margin: 8px auto 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
+/* Up to six pages: three to a row on a phone, one row when there is room. */
 .nav a {
-  flex: 1;
+  flex: 1 1 calc(33% - 6px);
+  padding: 0 6px;
+  font-size: 14px;
+  text-align: center;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -62,6 +67,12 @@
   text-decoration: none;
   font-weight: 600;
   background: rgba(255, 255, 255, 0.1);
+}
+
+@media (min-width: 600px) {
+  .nav a {
+    flex-basis: 0;
+  }
 }
 
 .nav a[aria-current="page"] {
@@ -157,6 +168,11 @@
 .itemText span {
   color: var(--muted);
   font-size: 14px;
+}
+
+/* Several detail lines (the subscriber list): one per line. */
+.stack > span:not(.badges) {
+  display: block;
 }
 
 .badges {
@@ -641,4 +657,195 @@
   min-height: 44px;
   color: light-dark(var(--maroon), var(--goldl));
   font-weight: 700;
+}
+
+/* --- subscribers, admins and messages --- */
+
+.badgeOn {
+  background: light-dark(#e3f4e8, #1d3527);
+  color: light-dark(#1e7b3a, #7fd69a);
+}
+
+.username {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.search {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.search .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager > :last-child {
+  justify-self: end;
+}
+
+/* A person or a message, as a card */
+.person {
+  background: var(--sheet);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.personForm {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.personForm .btn {
+  justify-self: start;
+}
+
+.danger summary,
+.summaryLink {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.danger summary {
+  color: light-dark(#b03024, #ff8a7a);
+}
+
+.dangerBtn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid light-dark(#b03024, #ff8a7a);
+  background: none;
+  color: light-dark(#b03024, #ff8a7a);
+  font-weight: 700;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  margin: 8px 0 16px;
+  background: var(--sheet);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  font-size: 15px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- "tell subscribers?" after saving a program --- */
+
+.offer {
+  max-height: 60dvh;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: light-dark(#fdf3dc, #3a2f17);
+  border: 1.5px solid var(--gold);
+}
+
+.offerTitle {
+  font: 700 16px/1.4 var(--font-title);
+  margin: 0;
+}
+
+.offerText {
+  min-height: 120px;
+}
+
+.offerButtons {
+  display: grid;
+  gap: 6px;
+}
+
+.offerQuote {
+  white-space: pre-wrap;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sheet);
+  font-size: 14px;
+}
+
+/* --- message preview, drawn like a Telegram chat --- */
+
+.tgChat {
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: light-dark(#cfe3c4, #0e1621);
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.tgBubble {
+  max-width: min(100%, 420px);
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: light-dark(#ffffff, #182533);
+  color: light-dark(#000000, #f5f5f5);
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tgButton {
+  width: min(100%, 420px);
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.12));
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
 }

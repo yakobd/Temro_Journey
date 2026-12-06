@@ -101,3 +101,19 @@ export async function deactivate(db: PrismaClient, telegramUserId: number): Prom
   });
   return count > 0;
 }
+
+/**
+ * /forget: delete the subscriber and everything stored about them. The database removes their
+ * subscriptions, reminder logs and message deliveries with them (onDelete: Cascade); a message
+ * addressed to them alone keeps its history without them (SetNull). Their unused or old admin
+ * login links go too. Any table added later that points at a subscriber (RSVPs, inbox messages)
+ * must cascade the same way. Returns false if there was nothing to delete.
+ */
+export async function forgetSubscriber(db: PrismaClient, telegramUserId: number): Promise<boolean> {
+  const id = BigInt(telegramUserId);
+  const [subscribers] = await db.$transaction([
+    db.subscriber.deleteMany({ where: { telegramUserId: id } }),
+    db.adminLoginToken.deleteMany({ where: { telegramUserId: id } }),
+  ]);
+  return subscribers.count > 0;
+}

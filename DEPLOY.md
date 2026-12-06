@@ -168,7 +168,7 @@ Fill in every `CHANGE_ME` (each line has a comment):
 - `DATABASE_URL`: the same password in place of `CHANGE_ME`.
 - `TELEGRAM_BOT_TOKEN`: the real bot's token.
 - `NEXT_PUBLIC_BOT_USERNAME`: the real bot's username, without `@`.
-- `ADMIN_CHAT_IDS`: your chat id, plus any other admins' ids, comma-separated. These people get the reminder summaries **and** can sign in to the admin page.
+- `ADMIN_CHAT_IDS`: the **owners**: your chat id, plus at most one or two trusted people, comma-separated. Owners have every permission on the admin page, get the summaries in Telegram, and cannot be removed from the dashboard, so nobody can lock everyone out. Every other committee member is added on the admin page ("አስተዳዳሪዎች"), not here; see [Admin page](#admin-page).
 - `ADMIN_SESSION_SECRET`: the second value you generated (at least 32 characters). It signs the admin sign-in cookie. Changing it later signs every admin out; nothing else is lost.
 
 Already filled in; check them:
@@ -240,7 +240,7 @@ The route list in the build output shows `/` and `ƒ /api/health`. Each release 
 pm2 ls                                          # the six other apps as before, plus temro80-web and temro80-bot: online
 pm2 describe temro80-web | grep interpreter     # /root/.nvm/versions/node/v24.23.0/bin/node
 pm2 describe temro80-bot | grep interpreter     # the same
-curl -s http://127.0.0.1:3080/api/health        # {"ok":true,"db":"up","time":"..."}
+curl -s http://127.0.0.1:3080/api/health        # {"ok":true,"db":"up","bot":"up","time":"..."}
 pm2 logs temro80-bot --lines 30 --nostream
 ```
 
@@ -342,7 +342,7 @@ Run the dry run again whenever you change our Nginx file.
 
 If you later turn on Cloudflare's proxy (orange cloud) for this record, the Let's Encrypt certificate also satisfies **Full (strict)**. In that case, also copy the "Real client IPs from Cloudflare" lines from `temro80.conf` into the 443 server block.
 
-The check, from your own computer: `curl -s https://80th.temro.org/api/health` gives `{"ok":true,"db":"up",...}`.
+The check, from your own computer: `curl -s https://80th.temro.org/api/health` gives `{"ok":true,"db":"up","bot":"up",...}`.
 
 ## 11. Telegram
 
@@ -380,7 +380,7 @@ In [@BotFather](https://t.me/BotFather), choose the real bot (`/mybots`), then:
 
 These texts follow CLAUDE.md: committee spelling, no English words, Ge'ez numerals only in the date, 14 in digits. Have the committee confirm them before you set them.
 
-**Admin page.** Send `/admin` to the real bot from an admin's account (one listed in `ADMIN_CHAT_IDS`); see "Admin page" below. `/admin` is not in the bot's command menu, and anyone else who sends it gets the normal help reply.
+**Admin page.** Send `/admin` to the real bot from an owner's account (one listed in `ADMIN_CHAT_IDS`) or an admin added on the dashboard; see "Admin page" below. `/admin` is not in the bot's command menu, and anyone else who sends it gets the normal help reply.
 
 **Menu button.** On a phone, open the real bot. The button at the bottom left of the message field says "ካርታ". Tap it: the map must open inside Telegram. If the button is missing, check that `WEBAPP_URL` is `https://80th.temro.org/`, then `pm2 restart temro80-bot`. You may also need to close and reopen the chat.
 
@@ -411,14 +411,15 @@ Each run also archives the uploaded speaker photos as `temro80-uploads-YYYY-MM-D
 
 ## 13. Verification checklist
 
-- [ ] `curl -s https://80th.temro.org/api/health` from your computer gives `{"ok":true,"db":"up",...}`.
+- [ ] `curl -s https://80th.temro.org/api/health` from your computer gives `{"ok":true,"db":"up","bot":"up",...}`.
+- [ ] **Uptime monitor:** point an external monitor (e.g. UptimeRobot, a keyword or HTTP-status check every 5 minutes) at `https://80th.temro.org/api/health`. It answers **503** when the database is down **or** the bot has not written its heartbeat for three minutes (stopped, crashed in a loop, or stuck), so the monitor alerts for both.
 - [ ] **Certificate:** `echo | openssl s_client -connect 80th.temro.org:443 -servername 80th.temro.org 2>/dev/null | openssl x509 -noout -issuer -enddate` shows a Let's Encrypt issuer and an end date about 90 days ahead, and `certbot renew --dry-run --cert-name 80th.temro.org` succeeds.
 - [ ] **Node 24, other apps untouched:** `pm2 describe temro80-web | grep interpreter` and the same for `temro80-bot` show `/root/.nvm/versions/node/v24.23.0/bin/node`. `cat ~/.nvm/alias/default` still says `system`, `/usr/bin/node -v` still says v20, and `pm2 ls` shows the six other apps online with the same restart counts as before.
 - [ ] **The map on a phone**, on mobile data and on Wi-Fi: the "you are here" dot sits at today's date, the countdown ticks, and pins open their cards. "አስታውሰኝ" → "በቴሌግራም ይመዝገቡ" opens **the real bot**, not the dev bot. There is no demo date slider at the bottom of the sheet.
 - [ ] **The real bot:** `/start` shows the welcome; "ሁሉንም መርሐግብሮች አስታውሰኝ" confirms with the next three reminders; `/my` lists the programs. The "ካርታ" menu button opens the map inside Telegram.
 - [ ] **Next send time:** `cd ~/temro80-releases/current && bash deploy/node24.sh npm run reminders:preview`. On a day with no sends, it lists the next three send times. Preview one of them, e.g. `bash deploy/node24.sh npm run reminders:preview -- --at "2026-12-13T09:00:00+03:00"`: your own subscription from the previous check should be in the list.
-- [ ] **Test message:** `bash deploy/node24.sh npm run reminders:test -- --event yaredawi-zema --offset 7` (also in `~/temro80-releases/current`) sends one reminder to the admin chats only, and writes no log. Each admin must have pressed START in the real bot.
-- [ ] **Admin summary:** after the next real send time (09:00 or 18:00 Addis), each admin gets one line starting with "📬 ማሳሰቢያዎች". It only arrives when something was sent, skipped or failed.
+- [ ] **Test message:** `bash deploy/node24.sh npm run reminders:test -- --event yaredawi-zema --offset 7` (also in `~/temro80-releases/current`) sends one reminder to the owners' chats (`ADMIN_CHAT_IDS`) only, and writes no log. Each owner must have pressed START in the real bot.
+- [ ] **Admin summary:** after the next real send time (09:00 or 18:00 Addis), each owner (and each admin with "ማጠቃለያ በቴሌግራም") gets one line starting with "📬 ማሳሰቢያዎች". It only arrives when something was sent, skipped or failed.
 - [ ] **Logs:** `pm2 logs temro80-bot --lines 50 --nostream` shows `Reminder schedule (Africa/Addis_Ababa)`, `Polling for updates.`, and no `409` or `ERROR`. `pm2 status` shows both apps online with few restarts (↺).
 - [ ] **Graceful restart:** `pm2 restart temro80-bot`. The log shows `SIGINT received, shutting down.`, then `Stopped.`, then a fresh start.
 - [ ] **Reboot:** only together with the pending kernel reboot, at the agreed time ("Pending kernel reboot" at the top): it restarts every app on the server. Before it, `pm2 save`. After it: `pm2 ls` shows all seven apps online (ours on Node 24), `docker ps` shows the database, and the site answers.
@@ -428,6 +429,8 @@ Each run also archives the uploaded speaker photos as `temro80-uploads-YYYY-MM-D
 - [ ] **Admin sign-in:** send `/admin` to the real bot. The link opens a page with a "ግባ" button; after it, the list of programs appears. Open the same link again: it says the link was already used.
 - [ ] **Admin edit:** open a program, change something harmless (e.g. add a word to "የኮሚቴ ማስታወሻ", which the public never sees), press "አስቀምጥ". "ተቀምጧል" appears and the change is listed under "የቅርብ ጊዜ ለውጦች". Undo it the same way.
 - [ ] **Photo upload:** on a program with a speaker, upload a photo and save. The map's popup for that program shows it at once, and `curl -sI https://80th.temro.org/uploads/speakers/<file>.webp` gives `200` with `content-type: image/webp`. Put the original photo back if this was only a test.
+- [ ] **Committee message:** on "መልእክቶች" → "+ አዲስ መልእክት ጻፍ", send a short message to yourself only (open your entry on "ተመዝጋቢዎች" → "ለዚህ ሰው መልእክት ላክ"). It arrives within a minute with the header "📢 የተምሮ ማስተማር 80ኛ ዓመት በዓል ኮሚቴ", and the history shows it with "ደርሷል 1". Between 21:00 and 07:00 Addis it waits until 07:00.
+- [ ] **/forget:** from a test account, `/start`, then `/forget` → "አዎ፣ መረጃዬን አጥፋ". The account disappears from "ተመዝጋቢዎች".
 - [ ] **Admin pages are closed to others:** in a private browser window, `https://80th.temro.org/admin` shows only the sign-in message, and `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://80th.temro.org/api/admin/photo` prints `401`. `/admin` sent to the bot from a non-admin account gives the normal help reply.
 
 ---
@@ -512,7 +515,17 @@ tar -xzf ~/backups/temro80/temro80-uploads-YYYY-MM-DD_HHMM.tar.gz -C /srv/temro8
 
 ## Admin page
 
-Committee members edit programs on their phones at `https://80th.temro.org/admin`. There are no passwords: the Telegram bot hands out sign-in links.
+Committee members edit programs, read the subscriber list and send messages on their phones at `https://80th.temro.org/admin`. There are no passwords: the Telegram bot hands out sign-in links.
+
+**Who may do what.** **Owners** are the ids in `ADMIN_CHAT_IDS` (`.env`): every permission, and they cannot be removed from the dashboard. **Admins** are added by an owner on the "አስተዳዳሪዎች" page, each with three permissions:
+
+| Permission | Default | Allows |
+| --- | --- | --- |
+| መርሐግብሮችን ማስተካከል | on | editing and adding programs and month themes, uploading photos |
+| መልእክት መላክ | off | writing, sending and cancelling committee messages |
+| ማጠቃለያ በቴሌግራም | off | the one-line summaries in Telegram after each reminder run and each message |
+
+Every admin may see the program list, the subscriber list and the numbers. Only owners see Telegram ids and manage admins. Every page, action and upload checks the permission again on **every** request, so a change takes effect at once, even for someone already signed in.
 
 **Signing in.** An admin sends `/admin` to the real bot. It replies with a link that works **once**, within **ten minutes**. Opening it shows a "ግባ" button; pressing it signs in for seven days on that phone or browser. "ውጣ" at the top signs out. The link is used up only when "ግባ" is pressed, so Telegram's link preview cannot spend it. Do not forward the link.
 
@@ -528,25 +541,34 @@ Committee members edit programs on their phones at `https://80th.temro.org/admin
 - Photos: jpg, png or webp up to 5 MB, cropped to a 480×480 square. A photo is saved to `UPLOAD_DIR` as soon as it is uploaded; the program uses it once "አስቀምጥ" is pressed. Photos uploaded but never saved stay in `uploads/speakers/`; they are harmless and can be deleted by hand.
 - `/admin/stats` (ቁጥሮች): subscriber counts, subscriptions and reminders sent per program, and the next send time. Numbers only, no names.
 - If two admins edit the same program at once, the second "አስቀምጥ" is refused with a message to reload, so nobody silently overwrites the other.
+- After saving an upcoming program whose date, time, time confirmation, venue or "በካርታው ላይ ይታይ" changed, a banner asks "ይህ ለውጥ ለ N ተመዝጋቢዎች ይነገር?" with a prefilled message describing the change (time confirmed, venue changed, date moved, program cancelled…). "ቅድመ እይታና ላክ" opens the message page with it, where it can still be edited, previewed and confirmed; "ተወው" dismisses it. **Nothing is ever sent automatically.** Admins without "መልእክት መላክ" see the text and are told to ask someone who has it.
 
-**Adding an admin:**
+**Adding an admin** (owners, on the dashboard; no server access needed):
 
-1. The new admin sends `/start` to [@userinfobot](https://t.me/userinfobot) and gives you the number it shows (their id).
-2. They press START in the real bot once, so it may message them.
-3. On the server: `nano ~/temro80/.env`, add the id to `ADMIN_CHAT_IDS` (comma-separated), save.
-4. `pm2 restart temro80-web temro80-bot`.
-5. They send `/admin` to the bot.
+1. The new admin sends `/start` to the real bot, so they are on the subscriber list and the bot may message them.
+2. An owner opens "አስተዳዳሪዎች", searches their name or @username under "አስተዳዳሪ ጨምር" and presses "አስተዳዳሪ አድርግ" (or presses the same button on their page under "ተመዝጋቢዎች").
+3. The owner ticks the permissions they need and presses "ፈቃዶቹን አስቀምጥ". New admins can edit programs, nothing else.
+4. They send `/admin` to the bot.
 
-They will also get the reminder summaries ("📬 ማሳሰቢያዎች").
+**Changing or removing an admin:** on "አስተዳዳሪዎች", change the ticks and "ፈቃዶቹን አስቀምጥ", or "አስወግድ…" → "አዎ፣ አስወግድ". It applies at once: their next page load, save or upload is refused even with a sign-in that has not expired, an unused sign-in link stops working, and `/admin` in the bot gives them the normal help reply. They stay a subscriber. Every change is in the list at the bottom of the page.
 
-**Removing an admin:** delete their id from `ADMIN_CHAT_IDS`, then `pm2 restart temro80-web temro80-bot`. From then on every admin page and upload refuses them, even with a sign-in that has not expired, and `/admin` in the bot gives them the normal help reply. To sign **everyone** out at once (e.g. a phone was lost), also put a new `ADMIN_SESSION_SECRET` in `.env` (`openssl rand -base64 48`) before the restart.
+**Owners** are changed only in `.env`: edit `ADMIN_CHAT_IDS`, then `pm2 restart temro80-web temro80-bot`. Keep at least one. To sign **everyone** out at once (e.g. a phone was lost), also put a new `ADMIN_SESSION_SECRET` in `.env` (`openssl rand -base64 48`) before the restart.
+
+**Subscribers** ("ተመዝጋቢዎች", every admin): search by name or @username; each person shows their first name, @username, the Ethiopian date they joined, active or stopped, "ለሁሉም መርሐግብሮች" or the programs they chose, and how many reminders they received. Telegram ids are shown to owners only. There is no export or download, on purpose. The bot's welcome tells people what is kept and why, and `/forget` (with a confirm button) deletes them and everything about them: subscriptions, reminder log and message deliveries. A message that was addressed to them alone stays in the history as "ለአንድ ሰው (መረጃውን አጥፍቷል)"; audit entries never name the recipient of a one-person message.
+
+**Messages** ("መልእክቶች", owners and admins with "መልእክት መላክ"):
+
+- "+ አዲስ መልእክት ጻፍ": choose the audience (every active subscriber, or the subscribers of one program, which includes those subscribed to all programs; "ለዚህ ሰው መልእክት ላክ" on a subscriber's page sends to that one person), write plain text (at most 1000 characters; no formatting, it is sent exactly as typed), optionally add a button to a program page or the map, check the preview (exactly as Telegram shows it, under the fixed header "📢 የተምሮ ማስተማር 80ኛ ዓመት በዓል ኮሚቴ") and the number of recipients, then "ቀጥል" and "አዎ፣ ላክ". A third message to the same audience within seven days gets a warning (it is not blocked).
+- The web app only queues it. The bot checks the queue every 30 seconds and sends it with the same rules as reminders: exactly once per person, retried after a temporary error, and anyone who blocked the bot is marked stopped. Stopped subscribers never get messages. **Nothing is sent from 21:00 to 07:00 Addis**: a message queued in the evening goes out at 07:00, and one still sending at 21:00 continues at 07:00.
+- The history lists each message with who sent it, when, the audience, and delivered / failed / blocked counts. A message still "በመጠባበቅ ላይ" can be cancelled ("ሰርዝ"); once sending has started it cannot. Owners (and admins with "ማጠቃለያ በቴሌግራም") get one line in Telegram when a message is done.
+- Buttons need the public https address (`WEBAPP_URL`); on a local test server messages go out without them.
 
 ### Changing the schedule
 
 All of it on the admin page, never with the seed and never by deleting rows. Each change reaches the map, the bot and the reminders at once, and is in the program's change log.
 
 - **Move a date:** open the program, change "ቀን" (and "የመጨረሻ ቀን" if it has one), "አስቀምጥ". Its stop number and place on the route follow the new date. Reminders not yet sent go out on the new schedule; reminders already sent are not sent again (the form warns when some went out).
-- **Cancel a program:** open it, untick "በካርታው ላይ ይታይ", "አስቀምጥ". It disappears from the map, the bot's list and `/my`, and no further reminders go out for it. Its subscribers get no message about it; their reminders just stop. Never delete it: that would also delete its subscriptions and reminder log. Ticking the box again brings it back.
+- **Cancel a program:** open it, untick "በካርታው ላይ ይታይ", "አስቀምጥ". It disappears from the map, the bot's list and `/my`, and no further reminders go out for it. Its subscribers are told only if you send the message the banner offers after saving. Never delete it: that would also delete its subscriptions and reminder log. Ticking the box again brings it back.
 - **Add a program:** "+ አዲስ መርሐግብር ጨምር" on `/admin`. The "የአድራሻ ስም" is the program's address (`/events/<name>`) and the bot's link: Latin lowercase letters, digits and hyphens (e.g. `timket-exhibition`). It must be unused and **cannot be changed later**, so check it before saving. Fill in only what the committee confirmed; leave "ሰዓቱ ተረጋግጧል" unticked until the time is confirmed (the countdown then uses the 09:30 placeholder and the pages say "ሰዓቱ በቅርቡ ይገለጻል"). A speaker photo can be added after saving, on the program's page. Everyone subscribed to "all programs" gets its reminders automatically.
 - **A program of several days:** set "የመጨረሻ ቀን" to its last day (at most two weeks after the first). It shows as e.g. "ሰኞ ጥር ፲ እና ማክሰኞ ጥር ፲፩" ("ጥር ፲–፲፩" where space is tight), counts as happening now from its start until the end of its last day, and the countdown and every reminder count to the **first** day. Leave it empty for a one-day program.
 
@@ -640,6 +662,11 @@ The domain is in several places. When it changes (from `OLD` to `NEW`), update a
 - `certbot renew --dry-run --cert-name 80th.temro.org` shows why a renewal would fail. Usual causes: port 80 blocked (ufw or the Hostinger panel firewall), the DNS record no longer pointing at this server, or the record switched to Cloudflare's proxy.
 - After fixing it: `certbot renew --cert-name 80th.temro.org`, then `nginx -t && systemctl reload nginx`.
 
+**`/api/health` says `"bot":"down"` (HTTP 503).** The bot has not written its heartbeat for three minutes.
+
+- `pm2 status temro80-bot`, then `pm2 logs temro80-bot --lines 50 --nostream`. Usual causes: a `409` (another process polls with the same token), a wrong `TELEGRAM_BOT_TOKEN`, or the database down (then `"db"` is down too).
+- `pm2 restart temro80-bot`; within a minute the health check says `"bot":"up"`.
+
 **`/api/health` says `"db":"down"` (HTTP 503).**
 
 - `docker ps --filter name=temro80-db` and `docker logs temro80-db --tail 50`
@@ -659,8 +686,11 @@ The domain is in several places. When it changes (from `OLD` to `NEW`), update a
 
 - The sign-in page says the admin page is not set up: `ADMIN_SESSION_SECRET` is missing or shorter than 32 characters. Fix `.env`, then `pm2 restart temro80-web`.
 - The bot answers `/admin` with "የአስተዳዳሪ ገጹ ገና አልተዘጋጀም።": `WEBAPP_URL` is empty. Set it, then `pm2 restart temro80-bot`.
-- `/admin` gives an admin the normal help reply: their id is not in `ADMIN_CHAT_IDS`, or the bot was not restarted after adding it.
+- `/admin` gives someone the normal help reply: they are neither an owner (`ADMIN_CHAT_IDS`, which needs `pm2 restart temro80-web temro80-bot` after a change) nor on "አስተዳዳሪዎች".
+- An admin is sent back to the program list with "ያንን ገጽ ለመክፈት ፈቃድ የለዎትም": they lack the permission for that page; an owner can give it on "አስተዳዳሪዎች".
 - The link says it expired or was used: send `/admin` again for a new one.
+
+**A committee message does not go out.** On "መልእክቶች", "በመጠባበቅ ላይ" for more than a minute between 07:00 and 21:00 means the bot is not sending: check `/api/health` and the bot log (`Broadcast #…` lines). Outside those hours it waits on purpose. Counts under "አልተሳካም" are in the log with the reason.
 
 **Photo upload fails.** The page shows the reason. If `pm2 logs temro80-web` shows `EACCES`, the app cannot write to `UPLOAD_DIR`: check that the folder exists and belongs to root (`ls -ld /srv/temro80/uploads`, step 3). A photo that uploads but does not show on the map (404 at `/uploads/...`) means the Nginx `alias` does not match `UPLOAD_DIR`, or Nginx cannot read the folder (`sudo -u www-data ls /srv/temro80/uploads/speakers`).
 

@@ -9,11 +9,12 @@ import {
   useRef,
   type PointerEvent as ReactPointerEvent,
   type Ref,
+  type RefObject,
 } from "react";
 import { daysUntil, ethiopianMonthName } from "@/lib/ethiopian-date";
 import { getNextEvent, journeyProgress, type EventStatus, type JubileeEvent } from "@/lib/events";
 import { MAP_BACKGROUND_SVG } from "@/lib/map-art";
-import { areaCentre, pointsInside, visibleArea, type MapInsets } from "@/lib/map-layout";
+import { areaCentre, cardOnLeft, pointsInside, visibleArea, type MapInsets, type Rect } from "@/lib/map-layout";
 import { monthThemeName, type MonthThemes } from "@/lib/month-themes";
 import { ROUTE_LENGTH, ROUTE_PATH, WORLD_H, WORLD_W, headingAt, labelBeside, pointAt, type Point } from "@/lib/route";
 import { MAP_DRAG_THRESHOLD_PX } from "@/lib/sheet-visibility";
@@ -47,6 +48,8 @@ export interface JourneyMapHandle {
    * and the next stop were in view before and would now be behind a card, fly home.
    */
   keepInView: (before: MapInsets) => void;
+  /** Lay the pins out again (the map controls moved, so cards may need to change side). */
+  relayout: () => void;
 }
 
 /** What the user is doing to the map: a drag or pinch starting or ending, or one wheel step. */
@@ -67,6 +70,8 @@ interface Props {
   getInsets: () => MapInsets;
   /** The user drags, pinches or wheels the map (the sheet gets out of the way). */
   onUserMove?: (move: MapMove) => void;
+  /** The zoom and locate buttons: stop cards never sit under them. */
+  controlsRef?: RefObject<HTMLElement | null>;
   ref?: Ref<JourneyMapHandle>;
 }
 
@@ -85,7 +90,7 @@ const homeZoom = () => (innerWidth < 600 ? 0.62 : 0.9);
  * you-are-here dot. Pan with drag, zoom with pinch or wheel. The camera is
  * applied directly to the DOM (no React re-render per frame), as in the prototype.
  */
-export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, getInsets, onUserMove, ref }: Props) {
+export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, getInsets, onUserMove, controlsRef, ref }: Props) {
   // Positions in world units: one per pin, one per month label.
   const geometry = useMemo(() => {
     const t0 = events[0].startsAt;
@@ -143,17 +148,31 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
       el.toggleAttribute("data-themes", c.k >= THEMES_MIN_ZOOM);
     });
 
+    // Writes first, then all reads, then the flips: one layout per frame, not one per pin.
     const compact = c.k < COMPACT_ZOOM;
     geometry.pins.forEach((p, i) => {
       const el = pinEls.current[i];
       if (!el) return;
       el.style.transform = toScreen(p);
-      el.toggleAttribute("data-flip", p.x * c.k + c.x > innerWidth - 200);
       el.toggleAttribute("data-compact", compact);
     });
+    const ctrl = controlsRef?.current;
+    const controls: Rect | null = ctrl && ctrl.getAttribute("data-layout") !== "hidden" ? ctrl.getBoundingClientRect() : null;
+    const flips = geometry.pins.map((p, i) => {
+      const el = pinEls.current[i];
+      const card = el?.lastElementChild;
+      const sx = p.x * c.k + c.x;
+      const sy = p.y * c.k + c.y;
+      if (!(card instanceof HTMLElement)) return sx > innerWidth - 200;
+      // Its gap from the pin is the same on either side (CSS left on the right, right on the left).
+      const gap = el!.hasAttribute("data-flip") ? -card.offsetLeft - card.offsetWidth : card.offsetLeft;
+      const top = sy + card.offsetTop;
+      return cardOnLeft(sx, { gap, width: card.offsetWidth, top, bottom: top + card.offsetHeight }, innerWidth, controls);
+    });
+    geometry.pins.forEach((_, i) => pinEls.current[i]?.toggleAttribute("data-flip", flips[i]));
 
     if (youRef.current) youRef.current.style.transform = toScreen(you.current);
-  }, [clampCamera, geometry]);
+  }, [clampCamera, geometry, controlsRef]);
 
   /** Screen point at the centre of the map area left visible by the nav card and sheet. */
   const viewCentre = useCallback(() => areaCentre(visibleArea(getInsets())), [getInsets]);
@@ -232,6 +251,9 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
         const v = viewCentre();
         zoomAt(factor, v.cx, v.cy);
       },
+      relayout() {
+        if (ready.current) place();
+      },
       keepInView(before) {
         if (nowRef.current === null || !ready.current) return;
         const points = homePointsOnScreen(nowRef.current);
@@ -242,7 +264,7 @@ export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, 
         }
       },
     }),
-    [events, fly, geometry, getInsets, homePointsOnScreen, homeTarget, viewCentre, zoomAt],
+    [events, fly, geometry, getInsets, homePointsOnScreen, homeTarget, place, viewCentre, zoomAt],
   );
 
   // Every tick: move the you-are-here dot, split the route into past and ahead,

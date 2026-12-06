@@ -1,20 +1,36 @@
 import Link from "next/link";
-import type { AdminSession } from "@/lib/admin/auth";
+import type { AdminContext } from "@/lib/admin/auth";
+import { canOpen, ROLE_LABELS, type AdminPage } from "@/lib/admin/permissions";
 import { logout } from "./actions";
 import styles from "./admin.module.css";
 
+export type AdminSection = "events" | "months" | "subscribers" | "messages" | "admins" | "stats";
+
+const LINKS: { section: AdminSection; href: AdminPage; label: string }[] = [
+  { section: "events", href: "/admin", label: "መርሐግብሮች" },
+  { section: "months", href: "/admin/months", label: "ወራት" },
+  { section: "subscribers", href: "/admin/subscribers", label: "ተመዝጋቢዎች" },
+  { section: "messages", href: "/admin/messages", label: "መልእክቶች" },
+  { section: "admins", href: "/admin/admins", label: "አስተዳዳሪዎች" },
+  { section: "stats", href: "/admin/stats", label: "ቁጥሮች" },
+];
+
 interface Props {
-  admin: AdminSession;
-  current: "events" | "months" | "stats";
+  admin: AdminContext;
+  current: AdminSection;
 }
 
+/** Only the pages this admin may open are linked (each page checks again on every request). */
 export function AdminHeader({ admin, current }: Props) {
+  const links = LINKS.filter((l) => canOpen(admin.role, l.href));
   return (
     <header className={styles.header}>
       <div className={styles.headerRow}>
         <div className={styles.brand}>
           የአስተዳዳሪ ገጽ
-          <small>{admin.name}</small>
+          <small>
+            {admin.name} · {ROLE_LABELS[admin.role.kind]}
+          </small>
         </div>
         <form action={logout}>
           <button type="submit" className={styles.logout}>
@@ -23,15 +39,11 @@ export function AdminHeader({ admin, current }: Props) {
         </form>
       </div>
       <nav className={styles.nav} aria-label="የአስተዳዳሪ ገጾች">
-        <Link href="/admin" aria-current={current === "events" ? "page" : undefined}>
-          መርሐግብሮች
-        </Link>
-        <Link href="/admin/months" aria-current={current === "months" ? "page" : undefined}>
-          ወራት
-        </Link>
-        <Link href="/admin/stats" aria-current={current === "stats" ? "page" : undefined}>
-          ቁጥሮች
-        </Link>
+        {links.map((l) => (
+          <Link key={l.section} href={l.href} aria-current={current === l.section ? "page" : undefined}>
+            {l.label}
+          </Link>
+        ))}
       </nav>
     </header>
   );

@@ -55,6 +55,10 @@ model Event {
   subscriptions Subscription[]
   reminderLogs  ReminderLog[]
   audits        AdminAudit[]
+  /// Messages sent to this program's subscribers
+  broadcasts       Broadcast[] @relation("BroadcastAudienceEvent")
+  /// Messages with a button to this program's page
+  broadcastButtons Broadcast[] @relation("BroadcastButtonEvent")
 
   @@index([published, startsAt])
 }
@@ -70,13 +74,17 @@ model Subscriber {
   subscribedAll   Boolean   @default(false)
   /// When subscribedAll was last turned on (reminders already due before this are skipped)
   subscribedAllAt DateTime? @db.Timestamptz(3)
-  /// False after /stop
+  /// False after /stop, or when a send found the bot blocked
   active          Boolean   @default(true)
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
 
+  // /forget deletes the subscriber; everything below goes with it (onDelete: Cascade),
+  // and a message addressed to this one person keeps its history without them (SetNull).
   subscriptions Subscription[]
   reminderLogs  ReminderLog[]
+  deliveries    BroadcastDelivery[]
+  broadcasts    Broadcast[]
 }
 
 /// A subscriber's reminder request for one program.
@@ -138,13 +146,16 @@ model MonthTheme {
   audits AdminAudit[]
 }
 
-/// One saved edit on the admin page (a program, or a month theme): who, when, and each changed
-/// field. Exactly one of eventId and month is set (CHECK constraint in the migration).
+/// One admin action: who, when, and each changed field. It is about a program (eventId), a
+/// month theme (month), or something else (subject: "admins", "messages"). Exactly one of the
+/// three is set (CHECK constraint in the migrations).
 model AdminAudit {
   id             Int      @id @default(autoincrement())
   eventId        Int?
   /// The month theme edited (1–13), for entries that are not about a program
   month          Int?
+  /// "admins" (admins added, changed or removed) or "messages" (messages queued or cancelled)
+  subject        String?
   telegramUserId BigInt
   /// The admin's name at the time (Telegram first name, plus @username if any)
   adminName      String
@@ -157,4 +168,86 @@ model AdminAudit {
 
   @@index([eventId, createdAt])
   @@index([month, createdAt])
+  @@index([subject, createdAt])
+}
+
+/// An admin added on the "አስተዳዳሪዎች" page. The owners (ADMIN_CHAT_IDS in .env) are not here:
+/// they always have every permission and cannot be removed from the dashboard. Removing a row
+/// signs that admin out at once (every request checks this table).
+model AdminUser {
+  id                Int      @id @default(autoincrement())
+  telegramUserId    BigInt   @unique
+  /// Their Telegram name when added (from the subscriber list)
+  firstName         String
+  username          String?
+  /// Edit programs and month themes
+  canEditPrograms   Boolean  @default(true)
+  /// Write and send messages to subscribers
+  canSendMessages   Boolean  @default(false)
+  /// Get the bot's summaries (reminder runs, finished messages) in Telegram
+  receivesSummaries Boolean  @default(false)
+  addedByName       String
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// The bot process's heartbeat: one row (id 1), written every minute. /api/health reports the
+/// bot down when it is older than three minutes.
+model BotHeartbeat {
+  id        Int      @id @default(1)
+  at        DateTime @db.Timestamptz(3)
+  startedAt DateTime @db.Timestamptz(3)
+}
+
+/// A message from the committee to subscribers. The web app only queues it; the bot sends it
+/// (bot/broadcast-run.ts), outside the quiet hours (21:00–07:00 Addis).
+model Broadcast {
+  id                   Int       @id @default(autoincrement())
+  /// Plain text as written (at most 1000 characters); escaped when sent
+  text                 String
+  /// "all" (everyone active), "event" (one program's subscribers, "all programs" included) or "person"
+  audience             String
+  audienceEventId      Int?
+  /// Null for a one-person message whose subscriber later used /forget
+  audienceSubscriberId Int?
+  /// Optional button: "event" (a program's page) or "map"; null for none
+  button               String?
+  buttonEventId        Int?
+  /// "queued" → "sending" → "done"; "cancelled" only while queued
+  status               String    @default("queued")
+  /// Recipients counted when it was queued (the preview's number)
+  plannedCount         Int
+  createdByUserId      BigInt
+  createdByName        String
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  startedAt            DateTime? @db.Timestamptz(3)
+  finishedAt           DateTime? @db.Timestamptz(3)
+  cancelledAt          DateTime? @db.Timestamptz(3)
+  cancelledByName      String?
+
+  audienceEvent      Event?              @relation("BroadcastAudienceEvent", fields: [audienceEventId], references: [id], onDelete: Restrict)
+  audienceSubscriber Subscriber?         @relation(fields: [audienceSubscriberId], references: [id], onDelete: SetNull)
+  buttonEvent        Event?              @relation("BroadcastButtonEvent", fields: [buttonEventId], references: [id], onDelete: Restrict)
+  deliveries         BroadcastDelivery[]
+
+  @@index([status, createdAt])
+  @@index([audience, createdAt])
+}
+
+/// One recipient of a broadcast. Created (pending) for the whole audience when sending starts;
+/// claimed (sending) before the send, so each person gets it exactly once.
+model BroadcastDelivery {
+  id           Int      @id @default(autoincrement())
+  broadcastId  Int
+  subscriberId Int
+  /// "pending" → "sending" (claimed) → "sent" | "failed" | "blocked"; back to "pending" on a temporary error
+  status       String   @default("pending")
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  broadcast  Broadcast  @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+
+  @@unique([broadcastId, subscriberId])
+  @@index([broadcastId, status])
+  @@index([subscriberId])
 }

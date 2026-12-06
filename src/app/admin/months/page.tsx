@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/admin/auth";
+import { requirePage } from "@/lib/admin/auth";
 import { AUDIT_ENTRIES_SHOWN, monthsForEdit } from "@/lib/admin/data";
 import { formFromMonthTheme } from "@/lib/admin/month-theme-form";
 import { ethiopianMonthName } from "@/lib/ethiopian-date";
@@ -10,7 +10,7 @@ import styles from "../admin.module.css";
 
 /** Month themes: shown as the ribbon on the program pages and under the month names on the map. */
 async function Months() {
-  const admin = await requireAdmin();
+  const admin = await requirePage("/admin/months");
   const { months, audits } = await monthsForEdit();
   const withPrograms = months.filter((m) => m.programs.length > 0 || m.theme);
   const others = months.filter((m) => m.programs.length === 0 && !m.theme);

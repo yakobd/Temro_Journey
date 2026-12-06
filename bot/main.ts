@@ -4,20 +4,25 @@
  *   npm run bot:start   (production: PM2 runs it from deploy/ecosystem.config.cjs)
  *
  * Only one process may poll with a given token. Use a separate dev bot locally.
- * The same process sends the reminders (bot/scheduler.ts).
+ * The same process sends the reminders (bot/scheduler.ts) and the committee's
+ * messages (bot/broadcast-sender.ts), and writes a heartbeat every minute for
+ * /api/health (bot/heartbeat.ts).
  *
  * On SIGINT/SIGTERM (Ctrl+C, pm2 restart/reload/stop) it stops polling and
- * waits up to 30 seconds for a reminder run in progress, so a restart never
- * loses a claimed reminder (see SHUTDOWN_GRACE_MS and runReminders).
+ * waits up to 30 seconds for a reminder or message run in progress, so a
+ * restart never loses a claimed send (see SHUTDOWN_GRACE_MS and runReminders).
  */
 
 import "./env";
 
 import { GrammyError } from "grammy";
+import { summaryRecipients } from "../src/lib/admin/roles-db";
 import { getPrisma } from "../src/lib/db";
 import { configureApi } from "./api";
+import { startBroadcastSender } from "./broadcast-sender";
 import { ConfigError, isDevBotInProduction, readConfig, type BotConfig } from "./config";
 import { createBot } from "./handlers";
+import { startHeartbeat } from "./heartbeat";
 import { log } from "./log";
 import { BUTTONS, COMMANDS } from "./messages";
 import { SHUTDOWN_GRACE_MS, startReminderScheduler } from "./scheduler";
@@ -76,6 +81,9 @@ async function main() {
     );
   }
 
+  // Signed in: written now and every minute. /api/health reports the bot down without it.
+  const heartbeat = startHeartbeat(db);
+
   await bot.api.setMyCommands(COMMANDS);
   if (config.webAppUrl) {
     await bot.api.setChatMenuButton({
@@ -90,16 +98,22 @@ async function main() {
   if (config.invalidAdminChatIds.length > 0) {
     log.warn(`Ignoring ADMIN_CHAT_IDS entries that are not chat ids: ${config.invalidAdminChatIds.join(", ")}`);
   }
-  if (config.adminChatIds.length === 0) log.warn("ADMIN_CHAT_IDS is empty: no run summaries or error alerts will be sent.");
+  if (config.adminChatIds.length === 0) log.warn("ADMIN_CHAT_IDS is empty: there is no owner, and only admins who asked for them get summaries.");
+
+  // Owners (ADMIN_CHAT_IDS) and the dashboard admins who asked for summaries, read at each
+  // summary; the owners alone if the database cannot answer.
+  const summaryChatIds = () => summaryRecipients(db, config.adminChatIds).catch(() => config.adminChatIds);
 
   const scheduler = startReminderScheduler({
     db,
     api: bot.api,
     webAppUrl: config.webAppUrl,
-    adminChatIds: config.adminChatIds,
+    summaryChatIds,
   });
+  const broadcasts = startBroadcastSender({ db, api: bot.api, webAppUrl: config.webAppUrl, summaryChatIds });
   // Catch up at startup (e.g. after a restart at 10:00), without delaying polling.
   void scheduler.runNow("startup");
+  void broadcasts.runNow("startup");
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -111,16 +125,19 @@ async function main() {
       process.exit(1);
     }, SHUTDOWN_HARD_LIMIT_MS).unref();
 
-    // Stop polling and let the reminder run finish, side by side. The scheduler stops
-    // claiming new reminders at once, before anything else is awaited.
-    const [, reminders] = await Promise.all([
+    // Stop polling and let the reminder and message runs finish, side by side. Both stop
+    // claiming new sends at once, before anything else is awaited.
+    heartbeat.stop();
+    const [, reminders, messages] = await Promise.all([
       bot.stop().catch((err: unknown) => log.warn("Stopping polling failed:", String(err))),
       scheduler.stop(),
+      broadcasts.stop(),
     ]);
     if (reminders !== "idle") log.info(`Reminder run at shutdown: ${reminders}.`);
+    if (messages !== "idle") log.info(`Message run at shutdown: ${messages}.`);
     await db.$disconnect();
     log.info("Stopped.");
-    process.exit(reminders === "timed out" ? 1 : 0);
+    process.exit(reminders === "timed out" || messages === "timed out" ? 1 : 0);
   };
   process.once("SIGINT", () => void shutdown("SIGINT"));
   process.once("SIGTERM", () => void shutdown("SIGTERM"));

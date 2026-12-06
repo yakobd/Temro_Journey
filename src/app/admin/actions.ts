@@ -3,7 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminIdsFromEnv } from "@/lib/admin-ids";
-import { endSession, getAdmin, startSession } from "@/lib/admin/auth";
+import { allAdminIds } from "@/lib/admin/roles-db";
+import { adminFor, endSession, startSession } from "@/lib/admin/auth";
 import {
   MESSAGES,
   creationChanges,
@@ -15,11 +16,14 @@ import {
 } from "@/lib/admin/event-form";
 import { consumeLoginToken, prismaTokenStore } from "@/lib/admin/login-token";
 import { diffMonthTheme, readMonthThemeForm, validateMonthTheme } from "@/lib/admin/month-theme-form";
+import { can } from "@/lib/admin/permissions";
 import { adminDisplayName } from "@/lib/admin/session";
+import { audienceWhere } from "@/lib/broadcast";
+import { changeNotice } from "@/lib/change-notice";
 import { getPrisma } from "@/lib/db";
 import { EVENTS_CACHE_TAG } from "@/lib/event-source";
 import { Prisma } from "@/generated/prisma/client";
-import type { MonthSaveState, SaveState } from "./save-state";
+import type { ChangeOffer, MonthSaveState, SaveState } from "./save-state";
 
 /**
  * After a save: expire the programs' cached data, and the prerendered map and program pages
@@ -39,7 +43,10 @@ function refreshPublicPages(): void {
  */
 export async function login(formData: FormData): Promise<void> {
   const token = String(formData.get("token") ?? "");
-  const result = await consumeLoginToken(prismaTokenStore(getPrisma()), token, Date.now(), adminIdsFromEnv());
+  const db = getPrisma();
+  // Owners and the admins added on the dashboard, as they are now.
+  const adminIds = await allAdminIds(db, adminIdsFromEnv());
+  const result = await consumeLoginToken(prismaTokenStore(db), token, Date.now(), adminIds);
   if (!result.ok) redirect(`/admin/signin?r=${result.reason}`);
   const { admin } = result;
   await startSession(admin.telegramUserId, adminDisplayName(admin.firstName, admin.username));
@@ -59,10 +66,21 @@ const SIGNED_OUT: SaveState = {
   savedAt: 0,
 };
 
+const DENIED: SaveState = {
+  status: "error",
+  message: "መርሐግብሮችን የማስተካከል ፈቃድ የለዎትም።",
+  errors: {},
+  version: null,
+  savedAt: 0,
+};
+
+/** The answer for an admin who is signed out or lacks the permission. */
+const refused = (why: "signed-out" | "denied"): SaveState => ({ ...(why === "denied" ? DENIED : SIGNED_OUT), savedAt: Date.now() });
+
 /** Save the program form. Bound to the program's slug on the page. */
 export async function saveEvent(slug: string, _previous: SaveState, formData: FormData): Promise<SaveState> {
-  const admin = await getAdmin();
-  if (!admin) return { ...SIGNED_OUT, savedAt: Date.now() };
+  const admin = await adminFor("saveEvent");
+  if (typeof admin === "string") return refused(admin);
 
   const input = readEventForm(formData);
   const result = validateEventForm(input);
@@ -117,12 +135,22 @@ export async function saveEvent(slug: string, _previous: SaveState, formData: Fo
 
   // The map shows the change on its next request; the bot reads the database directly.
   refreshPublicPages();
+
+  // Offer (never send) a message to the program's subscribers about a change that matters to them.
+  let offer: ChangeOffer | null = null;
+  const notice = changeNotice(before, updated, savedAt);
+  if (notice) {
+    const count = await db.subscriber.count({ where: audienceWhere({ kind: "event", eventId: updated.id }) });
+    if (count > 0) offer = { text: notice.text, button: notice.button, count, slug: updated.slug, canSend: can(admin.role, "sendMessages") };
+  }
+
   return {
     status: "saved",
     message: "ተቀምጧል። ካርታው፣ የመርሐግብሩ ገጽና የቴሌግራም መልእክቶቹ ለውጡን አሁኑኑ ያሳያሉ።",
     errors: {},
     version: updated.updatedAt.toISOString(),
     savedAt,
+    offer,
   };
 }
 
@@ -133,8 +161,8 @@ export async function saveEvent(slug: string, _previous: SaveState, formData: Fo
  * On success, goes to the new program's page.
  */
 export async function createEvent(_previous: SaveState, formData: FormData): Promise<SaveState> {
-  const admin = await getAdmin();
-  if (!admin) return { ...SIGNED_OUT, savedAt: Date.now() };
+  const admin = await adminFor("createEvent");
+  if (typeof admin === "string") return refused(admin);
 
   const input = readNewEventForm(formData);
   const result = validateNewEventForm(input);
@@ -182,8 +210,8 @@ export async function createEvent(_previous: SaveState, formData: FormData): Pro
  */
 export async function saveMonthTheme(month: number, _previous: MonthSaveState, formData: FormData): Promise<MonthSaveState> {
   const savedAt = Date.now();
-  const admin = await getAdmin();
-  if (!admin) return { status: "error", message: SIGNED_OUT.message, errors: {}, version: null, savedAt };
+  const admin = await adminFor("saveMonthTheme");
+  if (typeof admin === "string") return { status: "error", message: refused(admin).message, errors: {}, version: null, savedAt };
   if (!Number.isInteger(month) || month < 1 || month > 13) {
     return { status: "error", message: "ወሩ አልታወቀም።", errors: {}, version: null, savedAt };
   }

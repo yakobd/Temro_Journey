@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { requireAdmin } from "@/lib/admin/auth";
+import { requirePage } from "@/lib/admin/auth";
 import { AUDIT_ENTRIES_SHOWN, eventForEdit } from "@/lib/admin/data";
 import { formFromEvent } from "@/lib/admin/event-form";
 import { gz } from "@/lib/geez";
@@ -12,7 +12,7 @@ import { EventForm } from "../../EventForm";
 import styles from "../../admin.module.css";
 
 async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[slug]">) {
-  const admin = await requireAdmin();
+  const admin = await requirePage("/admin/events/[slug]");
   const { slug } = await params;
   const { created } = await searchParams;
   const data = await eventForEdit(slug);

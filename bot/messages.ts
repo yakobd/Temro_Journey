@@ -17,6 +17,8 @@ import {
 import { eventDateLong, eventDateShort, eventTimeText, eventVenueText } from "../src/lib/event-display";
 import type { JubileeEvent } from "../src/lib/events";
 import { gz } from "../src/lib/geez";
+import { audienceLabel, type DeliveryCounts } from "../src/lib/broadcast";
+import { escapeHtml } from "../src/lib/html";
 import { eventPageUrl } from "../src/lib/links";
 import { encodeCallback } from "./picker";
 import { REMINDER_OFFSET_LABELS, reminderPlan, type PlannedReminder, type ReminderOffsetDays } from "../src/lib/reminders";
@@ -34,7 +36,12 @@ export const COMMANDS = [
   { command: "next", description: "ቀጣዩ መርሐግብር" },
   { command: "my", description: "የእኔ ማሳሰቢያዎች" },
   { command: "stop", description: "ማሳሰቢያዎችን አቁም" },
+  { command: "forget", description: "መረጃዬን አጥፋ" },
 ] as const;
+
+/** In the welcome: what we keep, why, and how to delete it. */
+export const PRIVACY_LINE =
+  "🔒 የምንይዘው የቴሌግራም ስምዎን፣ የተጠቃሚ ስምዎንና የመረጧቸውን መርሐግብሮች ብቻ ነው፤ ማሳሰቢያዎችንና የኮሚቴውን መልእክቶች ለመላክ ብቻ እንጠቀምበታለን። ለማጥፋት /forget ይላኩ።";
 
 const OFFSETS_SENTENCE = "ከእያንዳንዱ መርሐግብር ሁለት ሳምንት፣ አንድ ሳምንት፣ ሦስት ቀን እና አንድ ቀን በፊት";
 
@@ -44,9 +51,7 @@ const TOO_CLOSE = "ጊዜው በጣም ስለተቃረበ";
 /** How many upcoming sends the "all" confirmation lists before pointing to /my. */
 export const ALL_CONFIRMATION_PREVIEW = 3;
 
-export function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
+export { escapeHtml };
 
 // ---------------------------------------------------------------------------
 // Building blocks
@@ -127,7 +132,7 @@ export function welcomeMessage(firstName: string, events: readonly JubileeEvent[
   if (events.length > 0) {
     lines.push("", `${seasonText(events)} ${events.length} መርሐግብሮች ይካሄዳሉ።`);
   }
-  lines.push("", `${OFFSETS_SENTENCE} በቴሌግራም እናስታውስዎታለን።`, "", "ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦");
+  lines.push("", `${OFFSETS_SENTENCE} በቴሌግራም እናስታውስዎታለን።`, "", PRIVACY_LINE, "", "ማሳሰቢያ የሚፈልጉትን ከታች ይምረጡ፦");
   return lines.join("\n");
 }
 
@@ -209,7 +214,24 @@ export const HELP_MESSAGE = [
   "/next — ቀጣዩ መርሐግብር",
   "/my — የእኔ ማሳሰቢያዎች",
   "/stop — ማሳሰቢያዎችን ለማቆም",
+  "/forget — መረጃዎን በሙሉ ለማጥፋት",
 ].join("\n");
+
+// ---------------------------------------------------------------------------
+// /forget
+
+export const FORGET_CONFIRM = [
+  "<b>መረጃዎን ማጥፋት</b>",
+  "",
+  "ስምዎ፣ የመረጧቸው መርሐግብሮችና የተላኩልዎት ማሳሰቢያዎችና መልእክቶች መዝገብ በሙሉ ይጠፋሉ፤ ከዚያ በኋላ ምንም መልእክት አይደርስዎትም።",
+  "",
+  "እርግጠኛ ነዎት?",
+].join("\n");
+export const FORGET_BUTTONS = { yes: "አዎ፣ መረጃዬን አጥፋ", no: "ተወው" } as const;
+export const FORGET_CALLBACKS = { yes: "fg:yes", no: "fg:no" } as const;
+export const FORGET_DONE = "መረጃዎ በሙሉ ተሰርዟል። ከእንግዲህ መልእክት አይደርስዎትም።\nእንደገና ለመመዝገብ ከፈለጉ /start ይላኩ።";
+export const FORGET_NOTHING = "ስለ እርስዎ የተያዘ መረጃ የለም።";
+export const FORGET_KEPT = "ምንም አልተሰረዘም፤ መረጃዎ እንዳለ ነው።";
 
 export const ERROR_MESSAGE = "ይቅርታ፣ ችግር ተፈጥሯል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።";
 
@@ -314,6 +336,18 @@ export function adminSummary(counts: RunCounts, now: number): string {
     `${counts.sent} ተልኳል፣ ${counts.skipped} ጊዜው አልፎ ቀርቷል፣ ${counts.failed} አልተሳካም፣ ` +
     `${counts.newlyInactive} ተጠቃሚዎች መልእክቶቻችንን አግደዋል።`
   );
+}
+
+/** One line for the summary recipients when a committee message is done (plain text). */
+export function broadcastSummary(b: { id: number; audience: string; audienceEventShortTitle: string | null; counts: DeliveryCounts }): string {
+  const to =
+    b.audience === "event"
+      ? audienceLabel({ kind: "event", eventId: 0 }, { eventShortTitle: b.audienceEventShortTitle })
+      : b.audience === "person"
+        ? audienceLabel({ kind: "person", subscriberId: 0 })
+        : audienceLabel({ kind: "all" });
+  const { sent, failed, blocked } = b.counts;
+  return `📢 የኮሚቴው መልእክት (#${b.id}፣ ${to}) ተልኳል፦ ${sent} ደርሷል፣ ${failed} አልተሳካም፣ ${blocked} መልእክቶቻችንን አግደዋል።`;
 }
 
 /** Alert for the admins when a run fails unexpectedly (plain text). */
