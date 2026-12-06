@@ -195,4 +195,4 @@ Adding and removing admins on the server: [DEPLOY.md, "Admin page"](DEPLOY.md#ad
 
 ## Deployment
 
-The server setup (Hostinger VPS, PM2, Nginx, Cloudflare), updates, rollback, backups (database and uploaded photos), the admin page and adding admins are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.
+The server setup (a shared Hostinger VPS: our two apps on Node 24 via nvm, next to other apps on the system Node 20, with the server's PM2, Nginx and Let's Encrypt for 80th.temro.org), updates, rollback, backups (database and uploaded photos), the admin page and adding admins are in [DEPLOY.md](DEPLOY.md). The files it uses are in [deploy/](deploy/). `GET /api/health` answers `{ ok, db, time }` (503 when the database is down). The demo date slider never appears in a production build, whatever `NEXT_PUBLIC_DEMO_MODE` says.

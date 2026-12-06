@@ -22,8 +22,16 @@
 # It NEVER runs the seed (npm run db:seed): in production the database, not
 # reference/events.json, holds the committee's edits. See DEPLOY.md.
 #
+# Node. npm, npx, prisma and the build run on Node 24 (deploy/node24.sh: TEMRO_NODE from .env,
+# or `nvm use 24` for this script only); the script stops if Node 24 is not active. The nvm
+# default and /usr/bin/node (Node 20, used by the server's other apps) are never changed.
+# PM2's own commands run on the system Node, like those of the other apps; the PM2 settings
+# (deploy/ecosystem.config.cjs) give both temro80 apps the Node 24 binary as interpreter.
+# Only the temro80-web and temro80-bot processes are started or reloaded; no other app is touched.
+#
 # Settings (environment variables): BRANCH (main), RELEASES (~/temro80-releases),
-# KEEP_RELEASES (2: the live one and the one before; each is about 1 GB with node_modules), FORCE.
+# KEEP_RELEASES (2: the live one and the one before; each is about 1 GB with node_modules), FORCE,
+# TEMRO_NODE (overrides the one in .env).
 
 set -Eeuo pipefail
 
@@ -42,11 +50,37 @@ main() {
 
   step() { printf '\n==> %s\n' "$*"; }
   fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+  # Loads $release/deploy/ecosystem.config.cjs (as PM2 will) and stops unless both apps get
+  # the same Node 24 binary this script builds with. Catches a missing Node 24, and old
+  # releases whose settings still say plain "node" (which would be the system Node 20).
+  check_pm2_settings() {
+    node -e '
+      const [file, node24] = process.argv.slice(1);
+      for (const app of require(file).apps) {
+        if (app.interpreter !== node24) {
+          console.error(`${app.name}: interpreter is "${app.interpreter}", not ${node24}.`);
+          console.error("Both temro80 apps must run on the Node 24 this script builds with: check TEMRO_NODE in .env.");
+          process.exit(1);
+        }
+        console.log(`${app.name}: ${app.interpreter}`);
+      }' "$release/deploy/ecosystem.config.cjs" "$NODE24"
+  }
 
   mkdir -p "$LOGS" "$RELEASES"
 
   # --- Checks ------------------------------------------------------------------------
   [ -f .env ] || fail ".env is missing. Copy deploy/.env.production.example to .env and fill it in (DEPLOY.md, step 4)."
+
+  # PM2's CLI runs on the system Node, as for the other apps: PATH without any nvm folder.
+  SYSTEM_PATH="$(printf '%s' "$PATH" | tr ':' '\n' | { grep -v '/\.nvm/versions/' || true; } | paste -sd: -)"
+  PM2_BIN="$(PATH="$SYSTEM_PATH" command -v pm2)" || fail "pm2 was not found on the system PATH. It is already installed for the other apps: do not install another one."
+  pm2() { PATH="$SYSTEM_PATH" "$PM2_BIN" "$@"; }
+
+  step "Node 24 for npm, npx, prisma and the build"
+  # shellcheck source=deploy/node24.sh
+  . "$APP/deploy/node24.sh"
+  use_node24
+  NODE24="$(command -v node)"
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     git status --short --untracked-files=no
     fail "Files tracked by git were changed in $APP (above). Undo them (git checkout -- <file>) or ask the developer; the server must match the repository."
@@ -94,6 +128,7 @@ main() {
     release="$reuse"
     step "Release of $short is still on disk: switching back to it without building ($release)"
     echo "Note: database migrations are not undone (DEPLOY.md, \"Rollback\")."
+    check_pm2_settings
   else
     release="$RELEASES/$(date +%Y%m%d-%H%M%S)-$short"
     step "Creating release $release"
@@ -103,6 +138,9 @@ main() {
     trap 'printf "\nRemoving the unfinished release %s\n" "$release" >&2; git -C "$APP" worktree remove --force "$release" 2>/dev/null || rm -rf "$release"; git -C "$APP" worktree prune' ERR
     ln -s "$APP/.env" "$release/.env"
     cd "$release"
+
+    step "Checking the release's PM2 settings (both apps on Node 24)"
+    check_pm2_settings
 
     # --include=dev: the build, the Prisma CLI and tsx (which runs the bot) are dev dependencies.
     step "Installing dependencies into the release"
