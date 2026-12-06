@@ -139,7 +139,6 @@ export async function runReminders({
     notStarted: 0,
   };
   const unreachable = new Set<number>();
-  const keyboard = toInlineKeyboard(reminderButtons(webAppUrl));
 
   for (const m of missed) log.warn(`Skipped, past the 21:00 deadline: ${describeReminder(m, data)}`);
 
@@ -177,9 +176,10 @@ export async function runReminders({
     if (claimed.length === 0) return;
 
     const what = claimed.map((c) => describeReminder(c.r, data)).join(" + ");
-    const text = combinedReminderMessage(
-      claimed.map((c) => ({ event: data.events.get(c.r.eventId)!.jubilee, offsetDays: c.r.offsetDays })),
-    );
+    const items = claimed.map((c) => ({ event: data.events.get(c.r.eventId)!.jubilee, offsetDays: c.r.offsetDays }));
+    const text = combinedReminderMessage(items);
+    // "ዝርዝር ይመልከቱ" for each program in the message, then the map and the picker.
+    const keyboard = toInlineKeyboard(reminderButtons(webAppUrl, items.map((i) => i.event)));
     try {
       await api.sendMessage(
         Number(subscriber.chatId),

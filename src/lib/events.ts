@@ -51,6 +51,12 @@ export interface JubileeEvent {
   /** Sub-programs, e.g. "ሀ) የሕፃናት መርሐግብር" */
   parts: string[];
   isFinale: boolean;
+  /** Short introduction on the program page */
+  intro: string | null;
+  /** "ይዘት": what happens at the program */
+  content: string[];
+  /** "ዓላማ": the program's goals */
+  goals: string[];
 }
 
 /**
@@ -74,6 +80,10 @@ export interface EventRecord {
   speakerPhoto: string | null;
   parts: string[];
   isFinale: boolean;
+  /** Program page text; absent in reference/events.json (it lives in event-content.json). */
+  intro?: string | null;
+  content?: string[];
+  goals?: string[];
 }
 
 export type EventStatus = "past" | "live" | "next" | "upcoming";
@@ -125,6 +135,9 @@ export function toJubileeEvent(r: EventRecord, order = 0): JubileeEvent {
       : null,
     parts: [...r.parts],
     isFinale: r.isFinale,
+    intro: r.intro ?? null,
+    content: [...(r.content ?? [])],
+    goals: [...(r.goals ?? [])],
   };
 }
 

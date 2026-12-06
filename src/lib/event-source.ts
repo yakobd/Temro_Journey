@@ -1,17 +1,30 @@
 /**
- * Server-side loading of events for the pages. Reads published events from
- * the database; if the database cannot be reached (or has no events yet),
- * falls back to reference/events.json so the site still renders.
+ * Server-side loading of what the public pages show: the published programs (in date order,
+ * numbered) and the month themes. Reads the database; if it cannot be reached (or has no
+ * programs yet), falls back to reference/events.json and reference/event-content.json so the
+ * site still renders.
  */
 
 import { getPrisma } from "./db";
+import { eventContentFromJson } from "./event-content";
 import { eventsFromJson } from "./events-json";
 import { toJubileeEvents, type JubileeEvent } from "./events";
+import type { MonthThemes } from "./month-themes";
 
 export type EventSourceName = "database" | "events.json";
 
-/** Cache tag of the published events on the map; the admin page expires it on save. */
+/**
+ * Cache tag of the public pages' data (programs and month themes); the admin page expires it
+ * on every save.
+ */
 export const EVENTS_CACHE_TAG = "events";
+
+export interface Journey {
+  /** Published programs, in date order, numbered 1, 2, 3… */
+  events: JubileeEvent[];
+  themes: MonthThemes;
+  source: EventSourceName;
+}
 
 /** Short reason for a log line. Prisma messages start with a multi-line call-site preview, so prefer the error code. */
 function describeError(err: unknown): string {
@@ -22,16 +35,49 @@ function describeError(err: unknown): string {
   return lines[lines.length - 1] ?? err.name;
 }
 
-export async function loadPublishedEvents(): Promise<{ events: JubileeEvent[]; source: EventSourceName }> {
+/** The offline copy: events.json's programs with event-content.json's page text and themes. */
+export function journeyFromJson(): Journey {
+  const content = eventContentFromJson();
+  const events = eventsFromJson().map((e) => {
+    const c = content.events.get(e.slug);
+    return c ? { ...e, intro: c.intro, content: [...c.content], goals: [...c.goals] } : e;
+  });
+  return { events, themes: Object.fromEntries(content.monthThemes), source: "events.json" };
+}
+
+export async function loadJourney(): Promise<Journey> {
   try {
-    const rows = await getPrisma().event.findMany({
-      where: { published: true },
-      orderBy: { startsAt: "asc" },
-    });
-    if (rows.length > 0) return { events: toJubileeEvents(rows), source: "database" };
+    const db = getPrisma();
+    const [rows, themeRows] = await Promise.all([
+      db.event.findMany({ where: { published: true }, orderBy: { startsAt: "asc" } }),
+      db.monthTheme.findMany(),
+    ]);
+    if (rows.length > 0) {
+      const themes: MonthThemes = Object.fromEntries(themeRows.map((t) => [t.month, { name: t.name, purpose: t.purpose }]));
+      return { events: toJubileeEvents(rows), themes, source: "database" };
+    }
     console.warn("[events] No published events in the database (not seeded yet?); using reference/events.json.");
   } catch (err) {
     console.warn(`[events] Database unreachable, using reference/events.json instead (${describeError(err)}).`);
   }
-  return { events: eventsFromJson(), source: "events.json" };
+  return journeyFromJson();
+}
+
+/** Slugs as stored: lowercase words joined by hyphens. */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Whether a program page exists, checked before rendering (src/proxy.ts) so a missing one
+ * gets a real 404 status. true / false from the database; null when the database cannot say
+ * (unreachable, or no programs yet): then the page decides, from its fallback data.
+ */
+export async function programPageExists(slug: string): Promise<boolean | null> {
+  if (!SLUG_RE.test(slug)) return false;
+  try {
+    const db = getPrisma();
+    if (await db.event.findFirst({ where: { slug, published: true }, select: { id: true } })) return true;
+    return (await db.event.count({ where: { published: true } })) > 0 ? false : null;
+  } catch {
+    return null;
+  }
 }

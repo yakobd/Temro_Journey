@@ -5,7 +5,7 @@ import styles from "./admin.module.css";
 
 interface Props {
   admin: AdminSession;
-  current: "events" | "stats";
+  current: "events" | "months" | "stats";
 }
 
 export function AdminHeader({ admin, current }: Props) {
@@ -25,6 +25,9 @@ export function AdminHeader({ admin, current }: Props) {
       <nav className={styles.nav} aria-label="የአስተዳዳሪ ገጾች">
         <Link href="/admin" aria-current={current === "events" ? "page" : undefined}>
           መርሐግብሮች
+        </Link>
+        <Link href="/admin/months" aria-current={current === "months" ? "page" : undefined}>
+          ወራት
         </Link>
         <Link href="/admin/stats" aria-current={current === "stats" ? "page" : undefined}>
           ቁጥሮች

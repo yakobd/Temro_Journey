@@ -1,8 +1,10 @@
 import Image from "next/image";
+import Link from "next/link";
 import { daysUntil } from "@/lib/ethiopian-date";
 import { eventDateGregorian, eventDateLong, eventTimeText, eventVenueText } from "@/lib/event-display";
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
+import { eventPath } from "@/lib/links";
 import { Countdown } from "./Countdown";
 import { CalendarIcon, ClockIcon, PlaceIcon } from "./icons";
 import shared from "./shared.module.css";
@@ -122,9 +124,12 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </button>
           </>
         )}
-        {status === "past" && <p className={shared.note}>ይህ መርሐግብር ተጠናቋል። ፎቶዎችና ማጠቃለያዎች እዚህ ይጨመራሉ።</p>}
+        {status === "past" && <p className={shared.note}>ይህ መርሐግብር ተጠናቋል።</p>}
 
-        {!e.topic && !e.isFinale && <p className={`${shared.note} ${styles.more}`}>ዝርዝር መረጃ ሲደርስ እዚህ ይገለጻል።</p>}
+        <Link href={eventPath(e.slug)} className={styles.details}>
+          ዝርዝር
+          <span aria-hidden="true">›</span>
+        </Link>
       </div>
     </aside>
   );

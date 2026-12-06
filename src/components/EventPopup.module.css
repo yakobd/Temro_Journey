@@ -190,8 +190,25 @@
   color: var(--muted);
 }
 
-.more {
-  margin-top: 12px;
+/* "ዝርዝር": to the program's own page */
+.details {
+  margin-top: 10px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1.5px solid light-dark(var(--maroon), var(--goldl));
+  color: light-dark(var(--maroon), var(--goldl));
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.details span {
+  font-size: 20px;
+  line-height: 1;
 }
 
 @media (min-width: 900px) {

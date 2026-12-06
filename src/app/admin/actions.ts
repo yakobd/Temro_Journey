@@ -1,6 +1,6 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminIdsFromEnv } from "@/lib/admin-ids";
 import { endSession, getAdmin, startSession } from "@/lib/admin/auth";
@@ -14,11 +14,23 @@ import {
   validateNewEventForm,
 } from "@/lib/admin/event-form";
 import { consumeLoginToken, prismaTokenStore } from "@/lib/admin/login-token";
+import { diffMonthTheme, readMonthThemeForm, validateMonthTheme } from "@/lib/admin/month-theme-form";
 import { adminDisplayName } from "@/lib/admin/session";
 import { getPrisma } from "@/lib/db";
 import { EVENTS_CACHE_TAG } from "@/lib/event-source";
 import { Prisma } from "@/generated/prisma/client";
-import type { SaveState } from "./save-state";
+import type { MonthSaveState, SaveState } from "./save-state";
+
+/**
+ * After a save: expire the programs' cached data, and the prerendered map and program pages
+ * built from it, so the very next visit (by anyone) renders the change. updateTag alone left
+ * the first visit to a prerendered page on its old copy.
+ */
+function refreshPublicPages(): void {
+  updateTag(EVENTS_CACHE_TAG);
+  revalidatePath("/");
+  revalidatePath("/events/[slug]", "layout"); // the pages and their share images
+}
 
 /**
  * Exchange a one-time login link for a session. Runs on the button press on
@@ -52,7 +64,7 @@ export async function saveEvent(slug: string, _previous: SaveState, formData: Fo
   const admin = await getAdmin();
   if (!admin) return { ...SIGNED_OUT, savedAt: Date.now() };
 
-  const input = readEventForm((name) => formData.get(name));
+  const input = readEventForm(formData);
   const result = validateEventForm(input);
   const savedAt = Date.now();
   const version = String(formData.get("version") ?? "") || null;
@@ -104,10 +116,10 @@ export async function saveEvent(slug: string, _previous: SaveState, formData: Fo
   }
 
   // The map shows the change on its next request; the bot reads the database directly.
-  updateTag(EVENTS_CACHE_TAG);
+  refreshPublicPages();
   return {
     status: "saved",
-    message: "ተቀምጧል። ካርታውና የቴሌግራም መልእክቶቹ ለውጡን አሁኑኑ ያሳያሉ።",
+    message: "ተቀምጧል። ካርታው፣ የመርሐግብሩ ገጽና የቴሌግራም መልእክቶቹ ለውጡን አሁኑኑ ያሳያሉ።",
     errors: {},
     version: updated.updatedAt.toISOString(),
     savedAt,
@@ -124,7 +136,7 @@ export async function createEvent(_previous: SaveState, formData: FormData): Pro
   const admin = await getAdmin();
   if (!admin) return { ...SIGNED_OUT, savedAt: Date.now() };
 
-  const input = readNewEventForm((name) => formData.get(name));
+  const input = readNewEventForm(formData);
   const result = validateNewEventForm(input);
   const savedAt = Date.now();
   if (!result.ok) {
@@ -160,6 +172,72 @@ export async function createEvent(_previous: SaveState, formData: FormData): Pro
   }
 
   console.info(`[admin] ${admin.name} (${admin.uid}) added program ${result.slug}`);
-  updateTag(EVENTS_CACHE_TAG);
+  refreshPublicPages();
   redirect(`/admin/events/${result.slug}?created=1`);
+}
+
+/**
+ * Save one month's theme (name and purpose). Bound to the month (1–13) on the page. The row is
+ * created on its first save. Recorded in the audit log like a program edit.
+ */
+export async function saveMonthTheme(month: number, _previous: MonthSaveState, formData: FormData): Promise<MonthSaveState> {
+  const savedAt = Date.now();
+  const admin = await getAdmin();
+  if (!admin) return { status: "error", message: SIGNED_OUT.message, errors: {}, version: null, savedAt };
+  if (!Number.isInteger(month) || month < 1 || month > 13) {
+    return { status: "error", message: "ወሩ አልታወቀም።", errors: {}, version: null, savedAt };
+  }
+
+  const result = validateMonthTheme(readMonthThemeForm(formData));
+  const version = formData.get("version");
+  const sentVersion = typeof version === "string" ? version : null;
+  if (!result.ok) {
+    return { status: "error", message: "አንዳንድ መስኮች መስተካከል አለባቸው።", errors: result.errors, version: sentVersion, savedAt };
+  }
+
+  const db = getPrisma();
+  const conflict: MonthSaveState = {
+    status: "error",
+    message: "ይህን ወር ሌላ አስተዳዳሪ በዚህ መሀል አስተካክሎታል። ገጹን አድሰው ለውጦቹን ይመልከቱ፤ ከዚያ እንደገና ያስቀምጡ።",
+    errors: {},
+    version: null,
+    savedAt,
+  };
+  const before = await db.monthTheme.findUnique({ where: { month } });
+  const currentVersion = before?.updatedAt.toISOString() ?? "";
+  if (sentVersion !== null && sentVersion !== currentVersion) return conflict;
+
+  const changes = diffMonthTheme(before, result.data);
+  if (changes.length === 0) return { status: "unchanged", message: "ምንም ለውጥ የለም።", errors: {}, version: currentVersion, savedAt };
+
+  const saved = await db.$transaction(async (tx) => {
+    if (before) {
+      const { count } = await tx.monthTheme.updateMany({ where: { month, updatedAt: before.updatedAt }, data: result.data });
+      if (count !== 1) return null;
+    } else {
+      // No error on a duplicate (it would abort the transaction): 0 rows means another admin
+      // saved this month for the first time a moment ago.
+      const { count } = await tx.monthTheme.createMany({ data: [{ month, ...result.data }], skipDuplicates: true });
+      if (count !== 1) return null;
+    }
+    await tx.adminAudit.create({
+      data: {
+        month,
+        telegramUserId: BigInt(admin.uid),
+        adminName: admin.name,
+        changes: changes as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return tx.monthTheme.findUnique({ where: { month } });
+  });
+  if (!saved) return conflict;
+
+  refreshPublicPages();
+  return {
+    status: "saved",
+    message: "ተቀምጧል። የመርሐግብሮቹ ገጾችና ካርታው ለውጡን አሁኑኑ ያሳያሉ።",
+    errors: {},
+    version: saved.updatedAt.toISOString(),
+    savedAt,
+  };
 }

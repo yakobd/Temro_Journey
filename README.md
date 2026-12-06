@@ -49,6 +49,7 @@ Open http://localhost:3000.
 | `npm run db:up` | Start the Postgres container (`docker compose up -d --wait`) |
 | `npm run db:migrate` | Apply migrations; after editing `prisma/schema.prisma` it also creates a new one |
 | `npm run db:seed` | Upsert the programs from `reference/events.json` (safe to run again) |
+| `npm run content:import` | Fill the program pages' text and month themes from `reference/event-content.json`, only where still empty (`-- --dry-run` to preview) |
 | `npm run db:studio` | Prisma Studio, a browser UI to view and edit the data |
 | `npm run bot:dev` | Telegram bot with long polling, restarting when files change (see below) |
 | `npm run bot:start` | Telegram bot without file watching (production) |

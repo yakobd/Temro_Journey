@@ -20,6 +20,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 
 - `reference/prototype.html` is the **approved design**. Users and the committee have reviewed it. Port its look and behaviour faithfully: map drawing, pins with metadata cards, the "you are here" dot, the nav card with countdown, the bottom sheet, the event popup, and the dark theme. Do not redesign it.
 - `reference/events.json` mirrors the schedule (first transcribed from `reference/flyer-program-list.jpg`, then updated with the committee's changes). It is the seed and the fallback; in production the database, edited on the admin page, is the true copy.
+- `reference/event-content.json` holds the program pages' text (intro, ይዘት, ዓላማ) and the month themes. Fields starting with "_" are notes for the committee and must NEVER appear publicly (src/lib/event-content.ts drops them). `npm run content:import` loads it, filling only empty fields; after that the admin page is the true copy.
 - `public/images/` holds the logos, church photo and speaker photo.
 
 ## Stack
@@ -64,7 +65,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 ## Milestones
 
 1. Scaffold + port the prototype map into Next.js components, data from `reference/events.json`. No backend.
-2. Event detail pages (waiting on descriptions and designs).
+2. Event detail pages: `/events/[slug]`, each with its own accent colour and illustration (src/lib/program-look.ts, src/components/ProgramArt.tsx), month themes, editable text.
 3. Postgres + Prisma, seed from `events.json`, the app reads events from the DB.
 4. Telegram bot: /start, subscribe flow, deep links from the web app, Mini App button.
 5. Reminder scheduler + ReminderLog.

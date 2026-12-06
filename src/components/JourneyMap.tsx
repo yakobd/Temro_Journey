@@ -14,6 +14,7 @@ import {
 import { daysUntil, ethiopianMonthName } from "@/lib/ethiopian-date";
 import { getNextEvent, journeyProgress, type EventStatus, type JubileeEvent } from "@/lib/events";
 import { MAP_BACKGROUND_SVG } from "@/lib/map-art";
+import { monthThemeName, type MonthThemes } from "@/lib/month-themes";
 import { ROUTE_LENGTH, ROUTE_PATH, WORLD_H, WORLD_W, headingAt, labelBeside, pointAt, type Point } from "@/lib/route";
 import { StopPin } from "./StopPin";
 import { YouAreHere } from "./YouAreHere";
@@ -24,6 +25,8 @@ const MARGIN = 520;
 const MAX_ZOOM = 2.6;
 /** Below this zoom the month labels hide. */
 const LABELS_MIN_ZOOM = 0.45;
+/** Below this zoom the month themes under the month names hide (no room for them). */
+const THEMES_MIN_ZOOM = 0.75;
 /** Below this zoom pin cards show the title only (except the next stop). */
 const COMPACT_ZOOM = 0.5;
 /** Width from which the layout puts the nav card and sheet on the left. */
@@ -42,6 +45,8 @@ export interface JourneyMapHandle {
 
 interface Props {
   events: readonly JubileeEvent[];
+  /** Month themes, shown under the month names when zoomed in far enough */
+  themes: MonthThemes;
   /** Current (or demo) time; null until the client clock is available. */
   now: number | null;
   /** Status per event, index-aligned with `events`; null until `now` is known. */
@@ -70,7 +75,7 @@ const homeZoom = () => (innerWidth < 600 ? 0.62 : 0.9);
  * you-are-here dot. Pan with drag, zoom with pinch or wheel. The camera is
  * applied directly to the DOM (no React re-render per frame), as in the prototype.
  */
-export function JourneyMap({ events, now, statuses, openSlug, onSelect, navRef, sheetRef, ref }: Props) {
+export function JourneyMap({ events, themes, now, statuses, openSlug, onSelect, navRef, sheetRef, ref }: Props) {
   // Positions in world units: one per pin, one per month label.
   const geometry = useMemo(() => {
     const t0 = events[0].startsAt;
@@ -81,10 +86,10 @@ export function JourneyMap({ events, now, statuses, openSlug, onSelect, navRef, 
     const labels = months.map((m) => {
       const inMonth = events.filter((e) => e.ec.month === m);
       const f = (frac(inMonth[0].startsAt) + frac(inMonth[inMonth.length - 1].startsAt)) / 2;
-      return labelBeside(f, ethiopianMonthName(m));
+      return { ...labelBeside(f, ethiopianMonthName(m)), theme: monthThemeName(themes, m) };
     });
     return { pins, labels };
-  }, [events]);
+  }, [events, themes]);
 
   const mapRef = useRef<HTMLDivElement>(null);
   const camGroupRef = useRef<SVGGElement>(null);
@@ -123,6 +128,7 @@ export function JourneyMap({ events, now, statuses, openSlug, onSelect, navRef, 
       if (!el) return;
       el.style.transform = `${toScreen(label)} translate(-50%,-50%)`;
       el.hidden = c.k < LABELS_MIN_ZOOM;
+      el.toggleAttribute("data-themes", c.k >= THEMES_MIN_ZOOM);
     });
 
     const compact = c.k < COMPACT_ZOOM;
@@ -325,6 +331,7 @@ export function JourneyMap({ events, now, statuses, openSlug, onSelect, navRef, 
             className={styles.dist}
           >
             {label.text}
+            {label.theme && <small>{label.theme}</small>}
           </div>
         ))}
 

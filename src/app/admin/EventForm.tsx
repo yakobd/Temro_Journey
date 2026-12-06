@@ -14,7 +14,9 @@ import {
   type WarningContext,
 } from "@/lib/admin/event-form";
 import { TIME_TBA, VENUE_TBA } from "@/lib/event-display";
+import { DETAILS_TBA } from "@/lib/event-page";
 import { createEvent, saveEvent } from "./actions";
+import { LinesEditor } from "./LinesEditor";
 import { INITIAL_SAVE_STATE } from "./save-state";
 import styles from "./admin.module.css";
 
@@ -213,6 +215,30 @@ export function EventForm(props: Props) {
         {text("topic")}
         {text("topicSubtitle")}
         {text("parts", { multiline: true, placeholder: "ሀ) …\nለ) …" })}
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>የመርሐግብሩ ገጽ</legend>
+        <p className={styles.hint}>
+          በመርሐግብሩ የራሱ ገጽ ላይ ይታያሉ። ሦስቱም ባዶ ከሆኑ ገጹ «{DETAILS_TBA}» ይላል። የተረጋገጠውን ብቻ ይጻፉ።
+        </p>
+        {text("intro", { multiline: true })}
+        <LinesEditor
+          name="content"
+          label={FIELD_LABELS.content}
+          hint="በመርሐግብሩ ላይ የሚቀርቡት፣ በየመስመሩ አንድ። ቅደም ተከተሉን በ↑ ↓ ይቀይሩ።"
+          initial={props.initial.content}
+          error={errors.content}
+          onChange={(content) => setValues((v) => ({ ...v, content }))}
+        />
+        <LinesEditor
+          name="goals"
+          label={FIELD_LABELS.goals}
+          hint="የመርሐግብሩ ዓላማዎች፣ በየመስመሩ አንድ።"
+          initial={props.initial.goals}
+          error={errors.goals}
+          onChange={(goals) => setValues((v) => ({ ...v, goals }))}
+        />
       </fieldset>
 
       <fieldset className={styles.fieldset}>

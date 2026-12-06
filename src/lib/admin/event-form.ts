@@ -44,6 +44,12 @@ export interface EventFormInput {
   speakerPhoto: string;
   /** One sub-program per line */
   parts: string;
+  /** Program page: short introduction */
+  intro: string;
+  /** Program page: "ይዘት", one item per entry (the list editor sends one field per line) */
+  content: string[];
+  /** Program page: "ዓላማ", one item per entry */
+  goals: string[];
   published: boolean;
   note: string;
 }
@@ -72,6 +78,9 @@ export interface EventUpdate {
   speakerName: string | null;
   speakerPhoto: string | null;
   parts: string[];
+  intro: string | null;
+  content: string[];
+  goals: string[];
   published: boolean;
   note: string | null;
 }
@@ -94,6 +103,9 @@ export const FIELD_LABELS: Record<FormField | "startsAt" | "timeLabel", string> 
   speakerName: "የተናጋሪው ስም",
   speakerPhoto: "የተናጋሪው ፎቶ",
   parts: "ንዑስ መርሐግብሮች (በየመስመሩ አንድ)",
+  intro: "መግቢያ",
+  content: "ይዘት",
+  goals: "ዓላማ",
   published: "በካርታው ላይ ይታይ",
   note: "የኮሚቴ ማስታወሻ (ለሕዝብ አይታይም)",
 };
@@ -106,10 +118,14 @@ const MAX_LENGTH: Partial<Record<FormField, number>> = {
   topicSubtitle: 200,
   speakerTitle: 60,
   speakerName: 100,
+  intro: 1000,
   note: 2000,
 };
 const MAX_PARTS = 12;
 const MAX_PART_LENGTH = 120;
+/** "ይዘት" and "ዓላማ": items per list, and characters per item. */
+export const MAX_LIST_ITEMS = 20;
+export const MAX_LIST_ITEM_LENGTH = 300;
 /** Longest program, first day to last day. */
 export const MAX_PROGRAM_DAYS = 14;
 
@@ -134,6 +150,8 @@ export const MESSAGES = {
   speakerNameNeeded: "ማዕረግ ወይም ፎቶ ካለ የተናጋሪው ስም ያስፈልጋል።",
   tooManyParts: "ንዑስ መርሐግብሮቹ በጣም ብዙ ናቸው።",
   partTooLong: "ከንዑስ መርሐግብሮቹ አንዱ በጣም ረጅም ነው።",
+  tooManyItems: "ከሃያ በላይ መስመሮች መጨመር አይቻልም።",
+  itemTooLong: "ከመስመሮቹ አንዱ በጣም ረጅም ነው (ከሦስት መቶ ፊደላት አይበልጥ)።",
   slugFormat: "በላቲን ትናንሽ ፊደላት (a–z)፣ በቁጥሮችና በሰረዝ (-) ብቻ ይጻፍ፤ ከሦስት እስከ ሃምሳ ፊደላት። ለምሳሌ፦ timket-exhibition",
   slugTaken: "ይህ የአድራሻ ስም ተይዟል፤ ሌላ ይምረጡ።",
 } as const;
@@ -141,8 +159,20 @@ export const MESSAGES = {
 // ---------------------------------------------------------------------------
 // Reading
 
-/** A FormData (or any getter) → EventFormInput, trimmed. */
-export function readEventForm(get: (name: string) => FormDataEntryValue | null): EventFormInput {
+/** The parts of a FormData the form readers use. */
+export type FormSource = Pick<FormData, "get" | "getAll">;
+
+/** List fields ("ይዘት", "ዓላማ"): one form field per line, in order; empty lines dropped. */
+export function readLines(form: FormSource, name: string): string[] {
+  return form
+    .getAll(name)
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter(Boolean);
+}
+
+/** A FormData → EventFormInput, trimmed. */
+export function readEventForm(form: FormSource): EventFormInput {
+  const get = (name: string) => form.get(name);
   const text = (name: FormField) => {
     const v = get(name);
     return typeof v === "string" ? v.trim() : "";
@@ -163,15 +193,18 @@ export function readEventForm(get: (name: string) => FormDataEntryValue | null):
     speakerPhoto: text("speakerPhoto"),
     // Keep line breaks; trim each line in splitParts.
     parts: typeof get("parts") === "string" ? (get("parts") as string) : "",
+    intro: text("intro"),
+    content: readLines(form, "content"),
+    goals: readLines(form, "goals"),
     published: checked("published"),
     note: text("note"),
   };
 }
 
 /** The new-program form: the slug too (lowercased, so "Timket" is not refused for a capital). */
-export function readNewEventForm(get: (name: string) => FormDataEntryValue | null): NewEventFormInput {
-  const slug = get("slug");
-  return { ...readEventForm(get), slug: typeof slug === "string" ? slug.trim().toLowerCase() : "" };
+export function readNewEventForm(form: FormSource): NewEventFormInput {
+  const slug = form.get("slug");
+  return { ...readEventForm(form), slug: typeof slug === "string" ? slug.trim().toLowerCase() : "" };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -191,6 +224,9 @@ export function formFromEvent(e: {
   speakerName: string | null;
   speakerPhoto: string | null;
   parts: string[];
+  intro: string | null;
+  content: string[];
+  goals: string[];
   published: boolean;
   note: string | null;
 }): EventFormInput {
@@ -209,6 +245,9 @@ export function formFromEvent(e: {
     speakerName: e.speakerName ?? "",
     speakerPhoto: e.speakerPhoto ?? "",
     parts: e.parts.join("\n"),
+    intro: e.intro ?? "",
+    content: [...e.content],
+    goals: [...e.goals],
     published: e.published,
     note: e.note ?? "",
   };
@@ -231,6 +270,9 @@ export function emptyNewEventForm(): NewEventFormInput {
     speakerName: "",
     speakerPhoto: "",
     parts: "",
+    intro: "",
+    content: [],
+    goals: [],
     published: true,
     note: "",
   };
@@ -344,6 +386,13 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
   if (parts.length > MAX_PARTS) errors.parts = MESSAGES.tooManyParts;
   else if (parts.some((p) => [...p].length > MAX_PART_LENGTH)) errors.parts = MESSAGES.partTooLong;
 
+  const content = input.content.map((l) => l.trim()).filter(Boolean);
+  const goals = input.goals.map((l) => l.trim()).filter(Boolean);
+  for (const [field, list] of [["content", content], ["goals", goals]] as const) {
+    if (list.length > MAX_LIST_ITEMS) errors[field] = MESSAGES.tooManyItems;
+    else if (list.some((l) => [...l].length > MAX_LIST_ITEM_LENGTH)) errors[field] = MESSAGES.itemTooLong;
+  }
+
   if (Object.keys(errors).length > 0 || !date || !time) return { ok: false, errors };
 
   const orNull = (s: string) => s || null;
@@ -363,6 +412,9 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
       speakerName: orNull(input.speakerName),
       speakerPhoto: orNull(input.speakerPhoto),
       parts,
+      intro: orNull(input.intro),
+      content,
+      goals,
       published: input.published,
       note: orNull(input.note),
     },
@@ -428,7 +480,7 @@ export function formWarnings(input: EventFormInput, ctx: WarningContext): string
     if (startsAt < ctx.now) warnings.push("የመረጡት ቀን አልፏል።");
   }
 
-  const allText = [input.title, input.shortTitle, input.venue, input.topic, input.topicSubtitle, input.speakerTitle, input.speakerName, input.parts].join("\n");
+  const allText = [input.title, input.shortTitle, input.venue, input.topic, input.topicSubtitle, input.speakerTitle, input.speakerName, input.parts, input.intro, ...input.content, ...input.goals].join("\n");
   for (const [wrong, right] of SPELLING) {
     if (allText.includes(wrong)) warnings.push(`«${wrong}» ሳይሆን «${right}» ተብሎ ይጻፍ።`);
   }
@@ -452,12 +504,25 @@ export const AUDIT_FIELDS = [
   "speakerName",
   "speakerPhoto",
   "parts",
+  "intro",
+  "content",
+  "goals",
   "published",
   "note",
 ] as const;
 
-/** Fields in the audit log. "slug" appears only in the entry that created a program. */
-export type AuditField = (typeof AUDIT_FIELDS)[number] | "slug";
+/**
+ * Fields in the audit log. "slug" appears only in the entry that created a program;
+ * "monthName" and "monthPurpose" only in entries about a month theme.
+ */
+export type AuditField = (typeof AUDIT_FIELDS)[number] | "slug" | "monthName" | "monthPurpose";
+
+/** Labels for the audit log: the form's, plus the month theme's two fields. */
+export const AUDIT_LABELS: Record<AuditField, string> = {
+  ...FIELD_LABELS,
+  monthName: "የወሩ ስያሜ",
+  monthPurpose: "የወሩ ዓላማ",
+};
 export type AuditValue = string | boolean | string[] | null;
 
 export interface AuditChange {

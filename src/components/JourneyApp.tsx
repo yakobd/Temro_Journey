@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getNextEvent, getStatus, type JubileeEvent } from "@/lib/events";
+import type { MonthThemes } from "@/lib/month-themes";
 import { reminderPlan } from "@/lib/reminders";
 import { useNow } from "@/lib/use-now";
 import { BottomSheet } from "./BottomSheet";
@@ -17,10 +18,11 @@ const ZOOM_STEP = 1.35;
 
 interface Props {
   events: readonly JubileeEvent[];
+  themes: MonthThemes;
 }
 
 /** The journey map page: map, nav card, controls, sheet, popup and reminder dialog. */
-export function JourneyApp({ events }: Props) {
+export function JourneyApp({ events, themes }: Props) {
   const realNow = useNow();
   const [demoDays, setDemoDays] = useState(0);
   const now = realNow === null ? null : realNow + demoDays * DAY_MS;
@@ -75,6 +77,7 @@ export function JourneyApp({ events }: Props) {
       <JourneyMap
         ref={mapRef}
         events={events}
+        themes={themes}
         now={now}
         statuses={statuses}
         openSlug={openSlug}

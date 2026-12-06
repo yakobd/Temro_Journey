@@ -21,6 +21,7 @@ import {
   PROGRAM_GONE_TOAST,
   STOP_MESSAGE,
   adminLoginMessage,
+  detailsButtons,
   myMessage,
   nextMessage,
   pickerText,
@@ -79,6 +80,12 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
   // -------------------------------------------------------------------------
   // Keyboards
 
+  /** A program's confirmation, with "ዝርዝር ይመልከቱ" to its page when the site is on https. */
+  function confirmationOptions(event: BotEvent) {
+    const rows = detailsButtons(config.webAppUrl, [event]);
+    return rows.length > 0 ? { ...HTML, reply_markup: toInlineKeyboard(rows) } : HTML;
+  }
+
   function mainKeyboard(options: { all?: boolean } = {}): InlineKeyboard {
     const kb = new InlineKeyboard();
     if (options.all !== false) kb.text(BUTTONS.all, encodeCallback({ type: "all" })).row();
@@ -114,7 +121,7 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
       const after = { all: false, ids: new Set([...before.ids, event.id]) };
       await saveSelection(db, subscriber, before, after, new Date(now), true);
     }
-    await ctx.reply(subscribedEventMessage(event, now), HTML);
+    await ctx.reply(subscribedEventMessage(event, now), confirmationOptions(event));
   }
 
   async function showPicker(ctx: Context, mode: "send" | "edit", page: number, selection?: Selection) {
@@ -250,7 +257,7 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
         await saveSelection(db, subscriber, before, next, new Date(now), subscribed);
         await ctx.answerCallbackQuery({ text: toggledToast(event, subscribed) });
         await showPicker(ctx, "edit", cb.page, next);
-        if (subscribed) await ctx.reply(subscribedEventMessage(event, now), HTML);
+        if (subscribed) await ctx.reply(subscribedEventMessage(event, now), confirmationOptions(event));
         return;
       }
     }

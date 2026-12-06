@@ -18,6 +18,7 @@
     "bot:start": "tsx bot/main.ts",
     "reminders:preview": "tsx bot/cli/preview.ts",
     "reminders:test": "tsx bot/cli/test-send.ts",
+    "content:import": "tsx scripts/content-import.ts",
     "qr": "tsx scripts/qr.ts"
   },
   "dependencies": {

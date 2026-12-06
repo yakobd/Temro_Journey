@@ -5,7 +5,13 @@ import type { KeyButton } from "./messages";
 export function toInlineKeyboard(rows: readonly (readonly KeyButton[])[]): InlineKeyboard {
   return InlineKeyboard.from(
     rows.map((row) =>
-      row.map((b) => ("webAppUrl" in b ? InlineKeyboard.webApp(b.text, b.webAppUrl) : InlineKeyboard.text(b.text, b.data))),
+      row.map((b) =>
+        "webAppUrl" in b
+          ? InlineKeyboard.webApp(b.text, b.webAppUrl)
+          : "url" in b
+            ? InlineKeyboard.url(b.text, b.url)
+            : InlineKeyboard.text(b.text, b.data),
+      ),
     ),
   );
 }

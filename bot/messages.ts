@@ -17,6 +17,7 @@ import {
 import { eventDateLong, eventDateShort, eventTimeText, eventVenueText } from "../src/lib/event-display";
 import type { JubileeEvent } from "../src/lib/events";
 import { gz } from "../src/lib/geez";
+import { eventPageUrl } from "../src/lib/links";
 import { encodeCallback } from "./picker";
 import { REMINDER_OFFSET_LABELS, reminderPlan, type PlannedReminder, type ReminderOffsetDays } from "../src/lib/reminders";
 
@@ -265,11 +266,31 @@ export function combinedReminderMessage(items: readonly { event: JubileeEvent; o
   return lines.join("\n");
 }
 
-export type KeyButton = { text: string; data: string } | { text: string; webAppUrl: string };
+export type KeyButton = { text: string; data: string } | { text: string; webAppUrl: string } | { text: string; url: string };
 
-/** Buttons under a reminder: open the map (only with an https web app) and the program picker. */
-export function reminderButtons(webAppUrl: string | null): KeyButton[][] {
+/** The button to a program's page. */
+export const DETAILS_BUTTON = "ዝርዝር ይመልከቱ";
+
+/**
+ * "ዝርዝር ይመልከቱ" rows: one URL button per program, to its page on the site. None without an
+ * https WEBAPP_URL (a local address would open nowhere for subscribers). With several programs
+ * (one message for several reminders), each button names its program.
+ */
+export function detailsButtons(webAppUrl: string | null, events: readonly Pick<JubileeEvent, "slug" | "shortTitle">[]): KeyButton[][] {
   const rows: KeyButton[][] = [];
+  for (const e of events) {
+    const url = eventPageUrl(webAppUrl, e.slug);
+    if (url) rows.push([{ text: events.length === 1 ? DETAILS_BUTTON : `${DETAILS_BUTTON} · ${e.shortTitle}`, url }]);
+  }
+  return rows;
+}
+
+/**
+ * Buttons under a reminder: the program pages ("ዝርዝር ይመልከቱ"), the map (both only with an https
+ * web app) and the program picker.
+ */
+export function reminderButtons(webAppUrl: string | null, events: readonly Pick<JubileeEvent, "slug" | "shortTitle">[] = []): KeyButton[][] {
+  const rows: KeyButton[][] = detailsButtons(webAppUrl, events);
   if (webAppUrl) rows.push([{ text: BUTTONS.map, webAppUrl }]);
   rows.push([{ text: REMINDER_BUTTON_OTHERS, data: encodeCallback({ type: "pick" }) }]);
   return rows;

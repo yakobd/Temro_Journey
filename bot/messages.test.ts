@@ -14,6 +14,8 @@ import {
   nextMessage,
   nextSendLines,
   programStatusLine,
+  DETAILS_BUTTON,
+  detailsButtons,
   reminderButtons,
   reminderLine,
   reminderMessage,
@@ -254,6 +256,20 @@ describe("reminder message", () => {
       [{ text: "ካርታውን ክፈት", webAppUrl: "https://example.org/" }],
       [{ text: "ሌሎች መርሐግብሮች", data: "pick" }],
     ]);
+  });
+
+  it("links each program of the reminder to its page, only with an https web app", () => {
+    expect(reminderButtons("https://80th.temro.org/", [ZEMA])[0]).toEqual([
+      { text: "ዝርዝር ይመልከቱ", url: "https://80th.temro.org/events/yaredawi-zema" },
+    ]);
+    expect(reminderButtons(null, [ZEMA])).toEqual([[{ text: "ሌሎች መርሐግብሮች", data: "pick" }]]);
+    expect(reminderButtons("http://localhost:3000/", [ZEMA]).flat().some((b) => "url" in b)).toBe(false);
+    // One message for two programs: a button for each, named.
+    expect(detailsButtons("https://80th.temro.org/", [RESEARCH, ZEMA])).toEqual([
+      [{ text: "ዝርዝር ይመልከቱ · ጥናታዊ ጽሑፍ", url: "https://80th.temro.org/events/research-paper-1" }],
+      [{ text: "ዝርዝር ይመልከቱ · ያሬዳዊ ዜማ", url: "https://80th.temro.org/events/yaredawi-zema" }],
+    ]);
+    expect(DETAILS_BUTTON).toBe("ዝርዝር ይመልከቱ");
   });
 });
 

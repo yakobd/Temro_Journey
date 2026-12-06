@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SEEDS } from "../events-json";
 import {
+  AUDIT_LABELS,
   MESSAGES,
   creationChanges,
   datePreview,
@@ -21,8 +22,9 @@ import {
   type WarningContext,
 } from "./event-form";
 
-const RESEARCH = { ...EVENT_SEEDS.find((e) => e.slug === "research-paper-1")!, published: true };
-const ZEMA = { ...EVENT_SEEDS.find((e) => e.slug === "yaredawi-zema")!, published: true };
+const PAGE_TEXT = { intro: null as string | null, content: [] as string[], goals: [] as string[] };
+const RESEARCH = { ...EVENT_SEEDS.find((e) => e.slug === "research-paper-1")!, ...PAGE_TEXT, published: true };
+const ZEMA = { ...EVENT_SEEDS.find((e) => e.slug === "yaredawi-zema")!, ...PAGE_TEXT, published: true };
 const base = (over: Partial<EventFormInput> = {}): EventFormInput => ({ ...formFromEvent(RESEARCH), ...over });
 const NOW = Date.UTC(2026, 11, 1);
 const ctx = (over: Partial<WarningContext> = {}): WarningContext => ({
@@ -49,7 +51,7 @@ describe("formFromEvent / readEventForm", () => {
     fd.set("time", "09:30");
     fd.set("published", "on");
     fd.set("parts", "ሀ) አንድ\n\n ለ) ሁለት ");
-    const input = readEventForm((n) => fd.get(n));
+    const input = readEventForm(fd);
     expect(input.title).toBe("የጥናታዊ ጽሑፍ መርሐግብር");
     expect(input.published).toBe(true);
     expect(input.startTimeConfirmed).toBe(false);
@@ -179,6 +181,56 @@ describe("formWarnings", () => {
   });
 });
 
+describe("program page text: intro, ይዘት and ዓላማ", () => {
+  const withLines = (content: string[], goals: string[] = [], intro = "") => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(formFromEvent(RESEARCH))) if (typeof v === "string") fd.set(k, v);
+    fd.set("published", "on");
+    fd.set("intro", intro);
+    content.forEach((line) => fd.append("content", line));
+    goals.forEach((line) => fd.append("goals", line));
+    return readEventForm(fd);
+  };
+
+  it("reads the lines in their order, trimmed, without empty ones", () => {
+    const input = withLines(["  ሁለተኛ ", "", "አንደኛ"], ["ዓላማ"], " መግቢያ ");
+    expect(input.content).toEqual(["ሁለተኛ", "አንደኛ"]);
+    const r = validateEventForm(input);
+    expect(r.ok && [r.data.intro, r.data.content, r.data.goals]).toEqual(["መግቢያ", ["ሁለተኛ", "አንደኛ"], ["ዓላማ"]]);
+  });
+
+  it("empty intro is null, no lines are empty lists", () => {
+    const r = validateEventForm(withLines([]));
+    expect(r.ok && [r.data.intro, r.data.content, r.data.goals]).toEqual([null, [], []]);
+  });
+
+  it("limits the number and the length of lines", () => {
+    const many = validateEventForm(withLines(Array.from({ length: 21 }, (_, i) => `መስመር ${i}`)));
+    expect(!many.ok && many.errors.content).toBe(MESSAGES.tooManyItems);
+    const long = validateEventForm(withLines([], ["ሀ".repeat(301)]));
+    expect(!long.ok && long.errors.goals).toBe(MESSAGES.itemTooLong);
+    expect(validateEventForm(withLines([], ["ሀ".repeat(300)])).ok).toBe(true);
+  });
+
+  it("round-trips through the form, and checks the committee's spelling in them too", () => {
+    const stored = { ...RESEARCH, intro: "መግቢያ", content: ["ሀ", "ለ"], goals: ["ሐ"] };
+    expect(formFromEvent(stored)).toMatchObject({ intro: "መግቢያ", content: ["ሀ", "ለ"], goals: ["ሐ"] });
+    expect(formWarnings(base({ content: ["የእሁድ መርሐግብር"] }), ctx())).toContain("«እሁድ» ሳይሆን «እሑድ» ተብሎ ይጻፍ።");
+  });
+
+  it("records added, removed and reordered lines in the audit log", () => {
+    const before = { ...RESEARCH, content: ["ሀ", "ለ"] };
+    expect(diffEvent(before, { ...before, content: ["ለ", "ሀ"] })).toEqual([{ field: "content", old: ["ሀ", "ለ"], new: ["ለ", "ሀ"] }]);
+    expect(diffEvent(before, { ...before, intro: "አዲስ", goals: ["ሐ"] })).toEqual([
+      { field: "intro", old: null, new: "አዲስ" },
+      { field: "goals", old: [], new: ["ሐ"] },
+    ]);
+    expect(AUDIT_LABELS.content).toBe("ይዘት");
+    expect(AUDIT_LABELS.monthName).toBe("የወሩ ስያሜ");
+    expect(formatAuditValue("content", [])).toBe("(ባዶ)");
+  });
+});
+
 describe("programs of several days", () => {
   it("stores the last day as a calendar date, and previews the whole program", () => {
     const r = validateEventForm(base({ date: "2027-01-18", endDate: "2027-01-19" }));
@@ -224,7 +276,7 @@ describe("new programs", () => {
       ...over,
     };
     for (const [k, v] of Object.entries(values)) fd.set(k, v);
-    return readNewEventForm((n) => fd.get(n));
+    return readNewEventForm(fd);
   };
 
   it("accepts the Timket exhibition", () => {

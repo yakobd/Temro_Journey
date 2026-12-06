@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { AUDIT_ENTRIES_SHOWN, eventForEdit } from "@/lib/admin/data";
 import { formFromEvent } from "@/lib/admin/event-form";
 import { gz } from "@/lib/geez";
+import { eventPath } from "@/lib/links";
 import { AdminHeader, AdminLoading } from "../../AdminHeader";
 import { AuditLog } from "../../AuditLog";
 import { EventForm } from "../../EventForm";
@@ -28,6 +29,11 @@ async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[s
         <h1 className={styles.h1}>
           {data.stop === null ? "በካርታው ላይ አይታይም" : `ማረፊያ ${gz(data.stop)}`} · {event.shortTitle}
         </h1>
+        {event.published && (
+          <a href={eventPath(event.slug)} className={styles.viewLink} target="_blank" rel="noopener">
+            የመርሐግብሩን ገጽ ይመልከቱ ›
+          </a>
+        )}
         {created === "1" && (
           <p className={`${styles.status} ${styles.ok}`} role="status">
             {event.published

@@ -40,6 +40,12 @@ model Event {
   /// Sub-programs, e.g. "ሀ) የሕፃናት መርሐግብር"
   parts              String[]
   isFinale           Boolean   @default(false)
+  /// Short introduction on the program page (public)
+  intro              String?
+  /// "ይዘት" on the program page: what happens at the program, one item per entry (public)
+  content            String[]  @default([])
+  /// "ዓላማ" on the program page: the program's goals, one item per entry (public)
+  goals              String[]  @default([])
   /// Internal note for the committee; never shown on the site
   note               String?
   published          Boolean   @default(true)
@@ -118,10 +124,27 @@ model AdminLoginToken {
   @@index([expiresAt])
 }
 
-/// One saved edit of a program on the admin page: who, when, and each changed field.
+/// The theme of an Ethiopian month of the jubilee ("የምሥጋና ወር"), shown on the program pages
+/// and under the month names on the map. Edited on the admin page.
+model MonthTheme {
+  /// Ethiopian month: 1 = መስከረም … 13 = ጳጉሜ (CHECK constraint in the migration)
+  month     Int      @id
+  /// e.g. "የያሬዳዊ ዝማሬ እና የዜማ ወር"
+  name      String?
+  /// Why the month has this theme, one sentence
+  purpose   String?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  audits AdminAudit[]
+}
+
+/// One saved edit on the admin page (a program, or a month theme): who, when, and each changed
+/// field. Exactly one of eventId and month is set (CHECK constraint in the migration).
 model AdminAudit {
   id             Int      @id @default(autoincrement())
-  eventId        Int
+  eventId        Int?
+  /// The month theme edited (1–13), for entries that are not about a program
+  month          Int?
   telegramUserId BigInt
   /// The admin's name at the time (Telegram first name, plus @username if any)
   adminName      String
@@ -129,7 +152,9 @@ model AdminAudit {
   changes        Json
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
 
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event      Event?      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  monthTheme MonthTheme? @relation(fields: [month], references: [month], onDelete: Cascade)
 
   @@index([eventId, createdAt])
+  @@index([month, createdAt])
 }

@@ -460,6 +460,20 @@ No need to pick a quiet time. The only interruption is the restart in step 7: th
 
 Changed only `.env`? Every release links to `~/temro80/.env`, so edit that one and restart what reads it: `pm2 restart temro80-web temro80-bot`. Both read `ADMIN_CHAT_IDS` (the bot for summaries and `/admin`, the web app for admin sign-in), so restart **both** after changing it. `NEXT_PUBLIC_*` values need a rebuild (`FORCE=1`), and so does `TEMRO_NODE` (the PM2 settings are read again on reload).
 
+### Loading the program pages' text (`content:import`)
+
+The program pages (`/events/<slug>`) show an intro, "ይዘት" and "ዓላማ" for each program, and each month's theme. The committee's first text is in `reference/event-content.json`. After the deploy that brings the program pages (its migration adds the empty fields), load it **once** into the database, from the live release:
+
+```bash
+cd ~/temro80-releases/current
+bash deploy/node24.sh npm run content:import -- --dry-run   # shows what it would fill, writes nothing
+bash deploy/node24.sh npm run content:import
+```
+
+You should see one `Fill <program>: …` line per program with text, and `Fill month <n>: …` for the month themes, then `Done: …`. The pages show the text within a minute.
+
+It is **safe**, unlike the seed: it only fills fields that are still empty and that nobody ever edited on the admin page (a field an admin cleared on purpose stays empty). It never overwrites anything, never touches dates or titles, skips programs the database does not have (with a warning), and the notes for the committee in the file (fields starting with `_`) never reach the database. Running it again is harmless; it says `Nothing to fill`. Every fill is in the change log as "ከይዘት ፋይሉ የገባ". After that, edit the text on the admin page, not in the file.
+
 **A newer Node 24.** If Node 24 is updated with nvm (`nvm install 24`, never with `nvm alias default`), put the new path in `TEMRO_NODE` (`ls ~/.nvm/versions/node`), then `FORCE=1 bash deploy/update.sh`. Keep the old version installed until the new release is live.
 
 ## Rollback
@@ -508,7 +522,9 @@ Committee members edit programs on their phones at `https://80th.temro.org/admin
 - Each program has a form: names, date, an optional last day for a program of several days, time (with the Ethiopian date and clock shown live), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether it shows on the map, and a committee note the public never sees.
 - It warns, without blocking, when the date is not a Sunday (most programs are, not all), when reminders were already sent and the date or time changes, when the date is past, and about spellings the committee does not use. It refuses empty names, impossible dates and a last day before the first, with the reason in Amharic.
 - Stop numbers and the route follow the dates of the programs shown on the map. A moved or added program takes its place by date, and the numbers after it shift by themselves.
-- Saving updates the map and the bot **at once**. Each save is recorded (who, when, old and new values), and the last ten changes show at the bottom of the program's page.
+- Each program's page text: an intro and the "ይዘት" and "ዓላማ" lists (add a line with "+ መስመር ጨምር", reorder with ↑ ↓, remove with ✕). Without any of them the page says "ዝርዝሩ በቅርቡ ይገለጻል". "የመርሐግብሩን ገጽ ይመልከቱ" opens the public page.
+- "ወራት": each Ethiopian month's theme ("የምሥጋና ወር") and purpose, shown at the top of that month's program pages and under the month name on the map.
+- Saving updates the map, the program pages and the bot **at once**. Each save is recorded (who, when, old and new values), and the last ten changes show at the bottom of the program's page.
 - Photos: jpg, png or webp up to 5 MB, cropped to a 480×480 square. A photo is saved to `UPLOAD_DIR` as soon as it is uploaded; the program uses it once "አስቀምጥ" is pressed. Photos uploaded but never saved stay in `uploads/speakers/`; they are harmless and can be deleted by hand.
 - `/admin/stats` (ቁጥሮች): subscriber counts, subscriptions and reminders sent per program, and the next send time. Numbers only, no names.
 - If two admins edit the same program at once, the second "አስቀምጥ" is refused with a message to reload, so nobody silently overwrites the other.

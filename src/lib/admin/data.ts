@@ -6,6 +6,8 @@ import { io } from "next/cache";
 import type { Event } from "../../generated/prisma/client";
 import { getPrisma } from "../db";
 import { stopNumbers } from "../events";
+import { ETHIOPIAN_MONTHS, type MonthTheme } from "../month-themes";
+import { ethiopianDateAt } from "../ethiopian-date";
 import { REMINDER_OFFSETS_DAYS, reminderSchedule, type ReminderOffsetDays } from "../reminders";
 import type { AuditChange } from "./event-form";
 
@@ -18,6 +20,8 @@ export async function allEvents(): Promise<{ event: Event; stop: number | null }
 
 export interface AuditEntry {
   id: number;
+  /** For entries about a month theme: the month (1–13) */
+  month?: number | null;
   adminName: string;
   createdAt: number;
   changes: AuditChange[];
@@ -139,4 +143,45 @@ export async function stats(at?: number): Promise<Stats> {
       .sort((a, b) => a.at - b.at)[0] ?? null;
 
   return { now, activeSubscribers, allSubscribers, stoppedSubscribers, programs, nextSend };
+}
+
+export interface MonthForEdit {
+  month: number;
+  theme: MonthTheme | null;
+  /** updatedAt of the stored theme, "" if it was never saved (sent back to catch a conflicting edit) */
+  version: string;
+  /** Programs whose (first) day is in this month, in date order */
+  programs: { shortTitle: string; published: boolean }[];
+}
+
+/** Every Ethiopian month with its theme and programs, and the latest month theme edits. */
+export async function monthsForEdit(): Promise<{ months: MonthForEdit[]; audits: AuditEntry[] }> {
+  const db = getPrisma();
+  const [themes, events, audits] = await Promise.all([
+    db.monthTheme.findMany(),
+    db.event.findMany({ select: { shortTitle: true, startsAt: true, published: true }, orderBy: [{ startsAt: "asc" }, { slug: "asc" }] }),
+    db.adminAudit.findMany({ where: { month: { not: null } }, orderBy: { createdAt: "desc" }, take: AUDIT_ENTRIES_SHOWN }),
+  ]);
+  await io();
+  const months = ETHIOPIAN_MONTHS.map((month) => {
+    const row = themes.find((t) => t.month === month);
+    return {
+      month,
+      theme: row ? { name: row.name, purpose: row.purpose } : null,
+      version: row?.updatedAt.toISOString() ?? "",
+      programs: events
+        .filter((e) => ethiopianDateAt(e.startsAt.getTime()).month === month)
+        .map((e) => ({ shortTitle: e.shortTitle, published: e.published })),
+    };
+  });
+  return {
+    months,
+    audits: audits.map((a) => ({
+      id: a.id,
+      month: a.month,
+      adminName: a.adminName,
+      createdAt: a.createdAt.getTime(),
+      changes: a.changes as unknown as AuditChange[],
+    })),
+  };
 }
