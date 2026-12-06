@@ -1,6 +1,6 @@
 import Image from "next/image";
-import { daysUntil, formatEthiopianLong, formatGregorianShort } from "@/lib/ethiopian-date";
-import { eventTimeText, eventVenueText } from "@/lib/event-display";
+import { daysUntil } from "@/lib/ethiopian-date";
+import { eventDateGregorian, eventDateLong, eventTimeText, eventVenueText } from "@/lib/event-display";
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { Countdown } from "./Countdown";
@@ -89,8 +89,8 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </span>
             <div>
               <small>ቀን</small>
-              <b>{formatEthiopianLong(e.startsAt)}</b>
-              <small>{formatGregorianShort(e.startsAt)}</small>
+              <b>{eventDateLong(e)}</b>
+              <small>{eventDateGregorian(e)}</small>
             </div>
           </div>
           <div className={styles.row}>

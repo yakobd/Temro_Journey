@@ -3,7 +3,8 @@
  * toggle. Pure (no grammY, no database) so paging and toggling are testable.
  */
 
-import { ethiopianDateAt, formatEthiopianMonthDay } from "../src/lib/ethiopian-date";
+import type { GregorianDate } from "../src/lib/ethiopian-date";
+import { eventDateShort } from "../src/lib/event-display";
 
 export const PICKER_PAGE_SIZE = 5;
 
@@ -11,6 +12,8 @@ export interface PickerEvent {
   id: number;
   shortTitle: string;
   startsAt: number;
+  /** Last day of a program of several days, else null */
+  endDate: GregorianDate | null;
 }
 
 /** What a subscriber has chosen: every program, or a set of event ids. */
@@ -74,9 +77,9 @@ export function isSelected(selection: Selection, eventId: number): boolean {
   return selection.all || selection.ids.has(eventId);
 }
 
-/** "✓ ኅዳር ፳፯ · ጥናታዊ ጽሑፍ" */
+/** "✓ ኅዳር ፳፯ · ጥናታዊ ጽሑፍ", or "ጥር ፲–፲፩ · ጥምቀት ዐውደ ርእይ" for a program of several days */
 export function pickerButtonText(event: PickerEvent, selected: boolean): string {
-  const date = formatEthiopianMonthDay(ethiopianDateAt(event.startsAt));
+  const date = eventDateShort(event);
   return `${selected ? "✓ " : ""}${date} · ${event.shortTitle}`;
 }
 

@@ -4,12 +4,20 @@ import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminIdsFromEnv } from "@/lib/admin-ids";
 import { endSession, getAdmin, startSession } from "@/lib/admin/auth";
-import { diffEvent, readEventForm, validateEventForm } from "@/lib/admin/event-form";
+import {
+  MESSAGES,
+  creationChanges,
+  diffEvent,
+  readEventForm,
+  readNewEventForm,
+  validateEventForm,
+  validateNewEventForm,
+} from "@/lib/admin/event-form";
 import { consumeLoginToken, prismaTokenStore } from "@/lib/admin/login-token";
 import { adminDisplayName } from "@/lib/admin/session";
 import { getPrisma } from "@/lib/db";
 import { EVENTS_CACHE_TAG } from "@/lib/event-source";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import type { SaveState } from "./save-state";
 
 /**
@@ -104,4 +112,54 @@ export async function saveEvent(slug: string, _previous: SaveState, formData: Fo
     version: updated.updatedAt.toISOString(),
     savedAt,
   };
+}
+
+/**
+ * Add a new program. The slug is checked for form and uniqueness and can never change
+ * afterwards (it is in links). The program is published as the form says: once saved it is on
+ * the map, in the bot and, for subscribers to "all programs", in their reminders at once.
+ * On success, goes to the new program's page.
+ */
+export async function createEvent(_previous: SaveState, formData: FormData): Promise<SaveState> {
+  const admin = await getAdmin();
+  if (!admin) return { ...SIGNED_OUT, savedAt: Date.now() };
+
+  const input = readNewEventForm((name) => formData.get(name));
+  const result = validateNewEventForm(input);
+  const savedAt = Date.now();
+  if (!result.ok) {
+    return { status: "error", message: "አንዳንድ መስኮች መስተካከል አለባቸው (ከታች በቀይ ተጽፈዋል)።", errors: result.errors, version: null, savedAt };
+  }
+  const taken: SaveState = {
+    status: "error",
+    message: "አንዳንድ መስኮች መስተካከል አለባቸው (ከታች በቀይ ተጽፈዋል)።",
+    errors: { slug: MESSAGES.slugTaken },
+    version: null,
+    savedAt,
+  };
+
+  const db = getPrisma();
+  if (await db.event.findUnique({ where: { slug: result.slug }, select: { id: true } })) return taken;
+
+  try {
+    await db.$transaction(async (tx) => {
+      const created = await tx.event.create({ data: { slug: result.slug, ...result.data } });
+      await tx.adminAudit.create({
+        data: {
+          eventId: created.id,
+          telegramUserId: BigInt(admin.uid),
+          adminName: admin.name,
+          changes: creationChanges(result.slug, result.data) as unknown as Prisma.InputJsonValue,
+        },
+      });
+    });
+  } catch (err) {
+    // Another admin took the same slug a moment ago.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return taken;
+    throw err;
+  }
+
+  console.info(`[admin] ${admin.name} (${admin.uid}) added program ${result.slug}`);
+  updateTag(EVENTS_CACHE_TAG);
+  redirect(`/admin/events/${result.slug}?created=1`);
 }

@@ -1,6 +1,6 @@
 # Temro 80 Journey Map
 
-A journey map for the 80th jubilee of Temro Mastemar Sunday School (ተምሮ ማስተማር ሰንበት ትምህርት ቤት), Meskaye Hizunan Medhanealem Gedam. The 14 programs, from ኅዳር to ግንቦት 2019 E.C., are stops on a stylised street map with a live "you are here" dot and a countdown to the next one.
+A journey map for the 80th jubilee of Temro Mastemar Sunday School (ተምሮ ማስተማር ሰንበት ትምህርት ቤት), Meskaye Hizunan Medhanealem Gedam. The programs, from ኅዳር to ግንቦት 2019 E.C., are stops on a stylised street map with a live "you are here" dot and a countdown to the next one. Stop numbers and the route follow the dates of the published programs.
 
 Next.js (App Router) + TypeScript, PostgreSQL + Prisma. See `CLAUDE.md` for the full brief.
 
@@ -27,7 +27,7 @@ npm run db:up
 # 5. Create the tables
 npm run db:migrate
 
-# 6. Load the 14 programs from reference/events.json
+# 6. Load the programs from reference/events.json
 npm run db:seed
 
 # 7. Run the app
@@ -60,7 +60,7 @@ Open http://localhost:3000.
 
 ### Notes
 
-- **Seeding is idempotent.** Events are matched by slug. Running the seed again rewrites only what `events.json` defines (title, dates, order and so on, plus details such as venue or speaker when `events.json` has them). It never changes `published`, and it does not clear details that were added in the database but are empty in `events.json`.
+- **Seeding is idempotent.** Events are matched by slug. Running the seed again rewrites only what `events.json` defines (title, dates and so on, plus details such as venue or speaker when `events.json` has them). It changes `published` only for entries that state it (a cancelled program has `"published": false`), and it does not clear details that were added in the database but are empty in `events.json`. Never run it in production: see DEPLOY.md.
 - **Edits show at once from the admin page, within a minute from Prisma Studio.** The home page caches events for 60 seconds. A save on `/admin` clears that cache straight away. After an edit in Prisma Studio, the first request after the minute triggers a refresh, and the following one shows the change.
 - **No database? The page still works.** If the database is down or not seeded, the home page falls back to `reference/events.json` and logs a warning in the server console.
 - **Demo date slider.** Set `NEXT_PUBLIC_DEMO_MODE=true` in `.env` to show a slider that moves "today", for reviews. Restart the server after changing it.
@@ -123,7 +123,7 @@ The bot process also sends the reminders. Nothing else needs to run.
 
 ### Rules
 
-- **When:** 14, 7 and 3 days before each published program at **09:00 Addis time** (ከጠዋቱ 3:00), and the evening before at **18:00** (ከምሽቱ 12:00, header "ነገ ነው!"), counted in calendar days from the program's date. The 14- and 7-day reminders fall on Sundays, the 3-day one on a Thursday, the evening-before one on a Saturday. Someone who subscribes two days before a program still gets the evening-before reminder. These are the same dates the bot promises when someone subscribes (both use `reminderPlan` in `src/lib/reminders.ts`).
+- **When:** 14, 7 and 3 days before each published program at **09:00 Addis time** (ከጠዋቱ 3:00), and the evening before at **18:00** (ከምሽቱ 12:00, header "ነገ ነው!"), counted in calendar days from the program's (first) date. For a Sunday program the 14- and 7-day reminders fall on Sundays, the 3-day one on a Thursday, the evening-before one on a Saturday. A program of several days gets the same four reminders, counted to its first day. Someone who subscribes two days before a program still gets the evening-before reminder. These are the same dates the bot promises when someone subscribes (both use `reminderPlan` in `src/lib/reminders.ts`).
 - **Who:** active subscribers (not stopped with `/stop`) who subscribed **before** the send time, either to that program or to all programs. Someone who subscribes on Sunday at 10:00 does not get that Sunday's reminder; they get the next one.
 - **Catch-up:** if the bot was down at the send time (09:00 or 18:00), it still sends that day's reminders when it comes back, but only until **21:00** the same day. After that they are skipped and logged, never sent late (no "two weeks left" message on day 12).
 - **Exactly once:** before sending, the bot writes a `ReminderLog` row for (subscriber, program, offset). The unique constraint means a reminder can never be sent twice, even by two runs at once. If sending fails for a temporary reason (network, Telegram busy), the row is deleted so the next run tries again. If the user blocked the bot or deleted their account, they are set inactive and the row stays.
@@ -167,7 +167,7 @@ Committee members edit programs from their phones at `/admin`: names, date and t
 
 **Signing in, without passwords.** An admin (a Telegram id listed in `ADMIN_CHAT_IDS`) sends `/admin` to the bot. It replies with a link to `/admin/login?token=...` that works once, within ten minutes; only a SHA-256 hash of the token is stored (`AdminLoginToken`). The token is spent when "ግባ" is pressed (a POST), not when the page opens, so link previews cannot use it up. Signing in sets a signed, httpOnly, SameSite=Lax cookie for seven days (HMAC-SHA256 with `ADMIN_SESSION_SECRET`, Node `crypto`). Every admin page, server action and admin API checks the cookie **and** that the id is still in `ADMIN_CHAT_IDS`.
 
-**Saving.** The form is checked again on the server, with Amharic messages. It warns (without blocking) about a date that is not a Sunday, date or time changes after reminders went out, past dates, stop order and committee spellings. A save writes an `AdminAudit` row (who, when, each field's old and new value; the last ten show on the program's page) and calls `updateTag("events")`, so the map shows the change on the next request. The bot reads the database directly, so it already does. If someone else saved the program meanwhile, the save is refused instead of overwriting.
+**Saving.** The form is checked again on the server, with Amharic messages. It warns (without blocking) about a date that is not a Sunday, date or time changes after reminders went out, past dates and committee spellings. A save writes an `AdminAudit` row (who, when, each field's old and new value; the last ten show on the program's page) and calls `updateTag("events")`, so the map shows the change on the next request. The bot reads the database directly, so it already does. If someone else saved the program meanwhile, the save is refused instead of overwriting.
 
 **Photos.** jpg, png or webp up to 5 MB, uploaded to `/api/admin/photo`, cropped to 480×480 WebP with `sharp`, and written to `UPLOAD_DIR/speakers/`. In development the app serves `/uploads/...` itself (`src/app/uploads/[...path]/route.ts`; `./uploads` by default, ignored by git). In production Nginx serves them from disk and the route returns 404 (DEPLOY.md).
 

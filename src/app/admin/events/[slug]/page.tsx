@@ -10,9 +10,10 @@ import { AuditLog } from "../../AuditLog";
 import { EventForm } from "../../EventForm";
 import styles from "../../admin.module.css";
 
-async function EditProgram({ params }: PageProps<"/admin/events/[slug]">) {
+async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[slug]">) {
   const admin = await requireAdmin();
   const { slug } = await params;
+  const { created } = await searchParams;
   const data = await eventForEdit(slug);
   if (!data) notFound();
   const { event } = data;
@@ -25,17 +26,23 @@ async function EditProgram({ params }: PageProps<"/admin/events/[slug]">) {
           ‹ ወደ መርሐግብሮቹ
         </Link>
         <h1 className={styles.h1}>
-          ማረፊያ {gz(event.order)} · {event.shortTitle}
+          {data.stop === null ? "በካርታው ላይ አይታይም" : `ማረፊያ ${gz(data.stop)}`} · {event.shortTitle}
         </h1>
+        {created === "1" && (
+          <p className={`${styles.status} ${styles.ok}`} role="status">
+            {event.published
+              ? "አዲሱ መርሐግብር ተጨምሯል። በካርታው፣ በቴሌግራምና ለሁሉም መርሐግብሮች በተመዘገቡት ማሳሰቢያዎች ውስጥ አሁኑኑ ይገኛል።"
+              : "አዲሱ መርሐግብር ተጨምሯል፤ «በካርታው ላይ ይታይ» እስኪመረጥ ድረስ ግን አይታይም።"}
+          </p>
+        )}
         <EventForm
+          mode="edit"
           slug={event.slug}
           initial={formFromEvent(event)}
           version={event.updatedAt.toISOString()}
           context={{
             originalStartsAt: event.startsAt.getTime(),
             remindersSent: data.remindersSent,
-            previous: data.previous,
-            next: data.next,
             now: data.now,
           }}
         />

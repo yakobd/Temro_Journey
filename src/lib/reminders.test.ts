@@ -85,3 +85,24 @@ describe("reminderPlan", () => {
     expect(reminderPlan(RESEARCH, RESEARCH.startsAt + 1)).toEqual([]);
   });
 });
+
+describe("a program of two days (the Timket exhibition, ሰኞ ጥር ፲ and ማክሰኞ ጥር ፲፩)", () => {
+  const TIMKET = bySlug("timket-exhibition");
+  const iso = (at: number) => new Date(at).toISOString();
+
+  it("counts every reminder to the first day", () => {
+    expect(TIMKET.endDate).toEqual({ year: 2027, month: 1, day: 19 });
+    expect(reminderSchedule(TIMKET).map((r) => iso(r.at))).toEqual([
+      "2027-01-04T06:00:00.000Z",
+      "2027-01-11T06:00:00.000Z",
+      "2027-01-15T06:00:00.000Z",
+      "2027-01-17T15:00:00.000Z",
+    ]);
+  });
+
+  it("plans only what is still ahead, and nothing once the first day has begun", () => {
+    expect(reminderPlan(TIMKET, Date.parse("2027-01-12T12:00:00+03:00")).map((r) => r.offsetDays)).toEqual([3, 1]);
+    expect(reminderPlan(TIMKET, Date.parse("2027-01-18T12:00:00+03:00"))).toEqual([]);
+    expect(reminderPlan(TIMKET, Date.parse("2027-01-19T08:00:00+03:00"))).toEqual([]);
+  });
+});

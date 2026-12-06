@@ -1,0 +1,163 @@
+{
+  "_readme": "Public content for the program pages, transcribed from the committee's planning PDF (ተምሮ_ማስተማር_80_ዓመት_events_description.pdf) and Jacob's text for the deaf-community program. Only filled-in items are included: empty bullets, '?' and draft notes were left out. Spelling follows the source (ኹ/ኾ forms kept); 'መርሐ ግብር' normalised to 'መርሐግብር'. Fields starting with '_' are for the committee and admins only and must NEVER be shown publicly. Dates are NOT in this file: dates come from the database.",
+
+  "monthThemes": {
+    "3": { "name": "የምሥጋና ወር", "purpose": "ስለኹሉም ነገር በቅድሚያ እግዚአብሔርን ለማመስገን" },
+    "4": { "name": "የያሬዳዊ ዝማሬ እና የዜማ ወር", "purpose": "በዚኽ ወቅት የዜማ መውረድ በቤተ ክርስቲያናችን የሚዘከር በመኾኑ" },
+    "5": null,
+    "6": { "name": "የቴክኖሎጂ ወር", "purpose": null },
+    "7": { "name": "የአባላት ወር", "purpose": "የ፹ኛ ዓመት የምሥረታ በዓል ለዚኽ በመድረሱ በየዘርፉ ያለውን የአባላት አገልግሎት ለመዘከር" },
+    "8": { "name": "የጥበብ ወር (ኪነ-ጥበብ)", "purpose": "በ፹ኛ ዓመት ውስጥ በኪነ-ጥበብ ዘርፍ ተምሮ ማስተማር የነበራትን ድርሻ ለማውሳት" },
+    "9": { "name": "የመዝጊያ ወር", "purpose": "የ፹ኛ ዓመት የምሥረታ በዓል የሚካኼድበትና መርሐግብራቱ የሚጠቃለሉበት ስለኾነ" },
+    "_note": "Keys are Ethiopian month numbers (3 = ኅዳር ... 9 = ግንቦት). The ጥር (5) theme is '?' in the PDF: ask the committee."
+  },
+
+  "events": {
+    "thanksgiving": {
+      "intro": "ነባር አባላት (ባለውለታዎች እና አንጋፋዎች) የሚገናኙበት መርሐግብር።",
+      "content": [
+        "በቀድሞ (አንጋፋ) የሰ/ት/ቤቱ መምህር ትምህርት",
+        "የሰ/ት/ቤቱ የቀድሞ አባላት ተሞክሯቸውን የሚያካፍሉበት ቃለ መጠይቅ",
+        "በነባር አባላት መዝሙር",
+        "የቀድሞ አባላትን የተምሮ ቆይታ የሚገልጽ አጭር ቪዲዮ"
+      ],
+      "goals": [
+        "የቀደሙት የሰ/ት/ቤቱ አባላት ትውልዱን የሚያስተምሩበት ዕድል መፍጠር",
+        "አሁን ያለው ትውልድ ታሪኩን እና አባቶቹን እንዲያውቅና እንዲያከብር ማስተማር",
+        "ስለ ነገ የጉልምስና እና የእርጅና ዕድሜ ከእግዚአብሔር ጋር መኖርን ከቀደሙት አባቶች መማር"
+      ],
+      "_unconfirmed": [
+        "'(ደብረ አሚን ተክለ ሃይማኖት)' is highlighted next to the first line: is it the venue? Show only if confirmed.",
+        "A fourth goal is cut off in the PDF ('... ለነባር አባላት እና ለባለውለታዎች የ፣'): ask for the full sentence."
+      ]
+    },
+
+    "research-paper-1": {
+      "intro": null,
+      "content": [],
+      "goals": [],
+      "_unconfirmed": [
+        "Topic, speaker, time and venue are already in the database from the poster. Ask the committee for a short description if they want one."
+      ]
+    },
+
+    "yaredawi-zema": {
+      "intro": null,
+      "content": [
+        "ስለ ተምሮ ማስተማር የመጀመሪያ መዝሙር መጽሐፍ «መዝሙር ኀሩይ» እና ስለ ዝማሬ ሥርዓት ጥናታዊ ጽሑፍ እና ሰነድ ይቀርባል",
+        "የተምሮ ማስተማር ነባር አባላት የንስሐ መዝሙር ያቀርባሉ",
+        "ያሬዳዊ ዜማ (በተጋባዥ እንግዳ)",
+        "ወረብ በሰ/ት/ቤቱ መዘምራን"
+      ],
+      "goals": [
+        "የተምሮ ማስተማር ሰ/ት/ቤት የኾኑት መዝሙራት ተለይተው የባለቤትነት ፈቃድ እንዲኖራቸው ማድረግ",
+        "ስለ መዝሙር እና ሥርዓቱ ትክክለኛ አረዳድን ለአገልጋዮች ማስገንዘብ",
+        "ትክክለኛ ያልኾኑ የአዘማመር ሥርዓቶችን ማሳወቅ",
+        "ስለ ያሬዳዊ ዜማ ግንዛቤ ማስጨበጥ"
+      ],
+      "_unconfirmed": [
+        "'(በዓታ ለማርያም እና መንበረ ልዑል ቅዱስ ማርቆስ)' is highlighted after the ወረብ line: invited choirs? Show only if confirmed."
+      ]
+    },
+
+    "run-and-walk": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Not in the PDF: ask for the description."] },
+
+    "panel-discussion": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Not in the PDF: ask for the description and topic."] },
+
+    "timket-exhibition": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["New program: ask for the description, and the ጥር month theme."] },
+
+    "technology": {
+      "intro": null,
+      "content": [
+        "የሰንበት ትምህርት ቤቱ አዲስ ድረ-ገጽ እና የአባላት መቆጣጠሪያ መተግበሪያ ምርቃት",
+        "«ዲጂታል ወንጌል አገልግሎት» በሚል ርዕስ የኮሙኒኬሽን ሥልጠና፤ ይህንን አሠራር ተግባራዊ ካደረገ መንፈሳዊ ማኅበር ተሞክሮ መውሰድ (በተጋባዥ)"
+      ],
+      "goals": [
+        "በዚኽም ዘርፍ አባላትን ማሳተፍ",
+        "በዘመናዊ አሠራር የተምሮ ማስተማርን ታሪክ እና ሥራዎች ለዓለም ማስተዋወቅ"
+      ],
+      "_unconfirmed": [
+        "The PDF says 'ድረ-ገጽ (Website) እና ... መተግበሪያ (App) ምርቃ': English words removed and 'ምርቃ' read as 'ምርቃት'. Confirm."
+      ]
+    },
+
+    "children-and-parents": {
+      "intro": null,
+      "content": [
+        "መዝሙራት በሕፃናት ይቀርባሉ",
+        "ኪነ-ጥበባዊ ዝግጅቶች (በሰ/ት/ቤታችን ወይም በተጋባዥ ሕፃናት)",
+        "ስለ ልጆች አስተዳደግ ጥልቅ ትምህርት"
+      ],
+      "goals": [
+        "ወላጆችን በሰ/ት/ቤቱ አገልግሎቶች ላይ ተሳታፊ ማድረግ",
+        "የ፹ኛ ዓመት የምሥረታ በዓልን ለወላጆች ማሳወቅ"
+      ],
+      "_unconfirmed": [
+        "The date is marked '(ጊዜያዊ)' (temporary) in the PDF.",
+        "'የወላጆች ኮሚቴ (በአዲሱ መዋቅር መሠረት መመረጥ ከተቻለ ይመረጣል)' left out because it is conditional: add it if the election is confirmed."
+      ]
+    },
+
+    "fundraising": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Not in the PDF: ask for the description."] },
+
+    "research-paper-3": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Cancelled (unpublished)."] },
+
+    "deaf-community": {
+      "intro": null,
+      "content": [
+        "መስማት የተሳናቸው አባላት የሚያቀርቡት ልዩ መንፈሳዊና ኪነ-ጥበባዊ ዝግጅት (መዝሙር፣ ቃለ እግዚአብሔርና ተሞክሮ በምልክት ቋንቋ)",
+        "መስማት የተሳናቸው አባላት በሰ/ት/ቤቱ የ፹ ዓመት ጉዞ ውስጥ የነበራቸውን ተሳትፎና አገልግሎት የሚያሳይ አጭር ገለጻ",
+        "ለመስማት የተሳናቸው አባላት ምቹ የሆኑ የአገልግሎትና የትምህርት አሰጣጥ ዘዴዎችን አስመልክቶ የሚቀርብ ውይይትና የልምድ ልውውጥ",
+        "የመስማት የተሳናቸው አባላት ፕሮጀክት ይፋ ይደረጋል"
+      ],
+      "goals": [
+        "በየዘርፉ አባላት የሚሳተፉበትን ዕድል መፍጠር",
+        "መስማት የተሳናቸው አባላት በሰ/ት/ቤቱ አገልግሎቶችና በ፹ኛ ዓመት የምሥረታ በዓል ላይ እኩል ተሳታፊና ተጠቃሚ እንዲሆኑ ማስቻል",
+        "ሌሎች የሰ/ት/ቤቱ አባላት ስለ መስማት የተሳናቸው አባላት አገልግሎትና የምልክት ቋንቋ ተግባቦት ግንዛቤ እንዲኖራቸው ማድረግ"
+      ],
+      "_unconfirmed": [
+        "From Jacob's message. 'ተጠይቀው' (when invited) dropped from the first line, and 'ለመስማት የተሳናቸው አባላት ፕሮጀክት ይፋ ማድረግ' rephrased as a content item. Confirm."
+      ]
+    },
+
+    "exhibition": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Not in the PDF: ask for the description."] },
+
+    "arts": {
+      "intro": null,
+      "content": [
+        "በ፹ኛ ዓመት ጉዞ ውስጥ የተምሮ ማስተማር ሰ/ት/ቤትን የተውኔት ሥራዎች የሚያስቃኝ አጭር ገለጻ",
+        "አጭር ወግ",
+        "በውድድር አሸናፊ የኾነ ተውኔት (መንፈሳዊ ድራማ)"
+      ],
+      "goals": [
+        "በምሳሌ እና በፊሊጥ ለአባላት ትምህርት ማስጨበጥ",
+        "በየዘርፉ አባላት የሚሳተፉበትን ዕድል መፍጠር",
+        "የኪነ-ጥበብ ዘርፍ ወንጌልን ለመስበክ ዓይነተኛ ዘዴ መኾኑን ማስገንዘብ"
+      ],
+      "_unconfirmed": [
+        "'(ቅዱስ ዮሐንስ ወልደ ነጎድጓድ)' is highlighted after the drama line: the performing group? Show only if confirmed.",
+        "Internal, left out: '(መግቢያውን በተመጣጣኝ ክፍያ በማድረግ ገቢ ማግኘት)' and the goal 'ለበዓል አዘጋጅ ኮሚቴ ገቢ ማስገኘት'. If there IS an entry fee, the page should say so plainly: ask the amount."
+      ]
+    },
+
+    "abinet-and-monasteries": {
+      "intro": null,
+      "content": [
+        "አብነት ት/ቤቶችና ገዳማት መንፈሳዊውን ትምህርት በማቆየት ያላቸውን ድርሻ እና የአብነት መምህራንን ተጋድሎ የሚመለከት አጭር ጥናት (በተጋባዥ መምህር)",
+        "የአብነት ት/ቤቶችን የሚያሳይ ተውኔታዊ ዝግጅት (በሰ/ት/ቤታችን ሕፃናት ወይም በተጋባዥ ሕፃናት)"
+      ],
+      "goals": [
+        "በገዳማችን ውስጥ የሚሰጡትን የአብነት ትምህርቶች ማስተዋወቅ",
+        "ሕፃናት የአብነት ትምህርት እንዲማሩ ዕድል መፍጠር",
+        "የቀደመውን ታሪክ ለአሁኑ ትውልድ ማስተማር",
+        "ቤተ ክርስቲያን በትምህርት አሰጣጥ ዘርፍ ጠቢብ መኾኗን ለትውልዱ ማስገንዘብ"
+      ],
+      "_unconfirmed": [
+        "'(ሜላድ ብሩና)' is highlighted after the study line: the invited teacher? Show only if confirmed.",
+        "'ከተቻለ ምስል አዘል ዝግጅት ማቅረብ' left out because it says 'if possible'."
+      ]
+    },
+
+    "closing-ceremony": { "intro": null, "content": [], "goals": [], "_unconfirmed": ["Not in the PDF: ask for the description. The ግንቦት month theme already describes it."] }
+  }
+}

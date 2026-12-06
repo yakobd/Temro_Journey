@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/admin/auth";
 import { stats } from "@/lib/admin/data";
-import { ethiopianTimeLabel, formatEthiopianMonthDay, formatEthiopianWeekdayMonthDay, ethiopianDateAt, toAddis } from "@/lib/ethiopian-date";
+import { ethiopianTimeLabel, formatEthiopianWeekdayMonthDay, toAddis } from "@/lib/ethiopian-date";
+import { eventDateShort } from "@/lib/event-display";
+import { dateColumnToGregorian } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { REMINDER_OFFSETS_DAYS, REMINDER_OFFSET_LABELS } from "@/lib/reminders";
 import { AdminHeader, AdminLoading } from "../AdminHeader";
@@ -67,10 +69,10 @@ async function Stats() {
               {s.programs.map((p) => (
                 <tr key={p.slug}>
                   <td>
-                    {gz(p.order)} · {p.shortTitle}
+                    {p.stop === null ? "—" : gz(p.stop)} · {p.shortTitle}
                     <br />
                     <small className={styles.hint}>
-                      {formatEthiopianMonthDay(ethiopianDateAt(p.startsAt))}
+                      {eventDateShort({ startsAt: p.startsAt, endDate: p.endDate && dateColumnToGregorian(p.endDate) })}
                       {!p.published && " · አይታይም"}
                     </small>
                   </td>

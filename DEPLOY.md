@@ -220,7 +220,7 @@ bash deploy/node24.sh npm run db:seed
 >
 > The seed copies `reference/events.json` into the database, and it **overwrites** titles, dates, times, venues and speakers of programs that already exist. Once the committee starts editing programs in the database (on the admin page), the database is the only true copy. Running the seed again would silently undo their edits. Reminders would then go out with the old dates and details to every subscriber.
 >
-> `deploy/update.sh` never runs it. If a new program ever has to come from `events.json`, ask the developer; do not run `npm run db:seed` on the server.
+> `deploy/update.sh` never runs it. To add, move or cancel a program, use the admin page (see [Changing the schedule](#changing-the-schedule)); do not run `npm run db:seed` on the server.
 
 ## 8. Build the first release
 
@@ -425,7 +425,7 @@ Each run also archives the uploaded speaker photos as `temro80-uploads-YYYY-MM-D
 - [ ] The backup cron job is installed (`crontab -l`).
 - [ ] **Share preview:** send `https://80th.temro.org/` to yourself in Telegram and WhatsApp. The preview shows the maroon and gold image with both logos and the Amharic title. `curl -s https://80th.temro.org/ | grep og:image` shows `https://80th.temro.org/opengraph-image...` (not localhost: if it does, `WEBAPP_URL` was wrong at build time; fix it and `FORCE=1 bash deploy/update.sh`). Telegram caches previews: send the link to @WebpageBot to refresh it.
 - [ ] **Map outside Telegram:** in a normal browser, the developer console (F12) shows no `[Telegram.WebView]` lines, and the Network tab has no `telegram-web-app.js`. Inside Telegram (the "ካርታ" button) the map still opens full height with the maroon header.
-- [ ] **Admin sign-in:** send `/admin` to the real bot. The link opens a page with a "ግባ" button; after it, the list of 14 programs appears. Open the same link again: it says the link was already used.
+- [ ] **Admin sign-in:** send `/admin` to the real bot. The link opens a page with a "ግባ" button; after it, the list of programs appears. Open the same link again: it says the link was already used.
 - [ ] **Admin edit:** open a program, change something harmless (e.g. add a word to "የኮሚቴ ማስታወሻ", which the public never sees), press "አስቀምጥ". "ተቀምጧል" appears and the change is listed under "የቅርብ ጊዜ ለውጦች". Undo it the same way.
 - [ ] **Photo upload:** on a program with a speaker, upload a photo and save. The map's popup for that program shows it at once, and `curl -sI https://80th.temro.org/uploads/speakers/<file>.webp` gives `200` with `content-type: image/webp`. Put the original photo back if this was only a test.
 - [ ] **Admin pages are closed to others:** in a private browser window, `https://80th.temro.org/admin` shows only the sign-in message, and `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://80th.temro.org/api/admin/photo` prints `401`. `/admin` sent to the bot from a non-admin account gives the normal help reply.
@@ -504,9 +504,10 @@ Committee members edit programs on their phones at `https://80th.temro.org/admin
 
 **What it does:**
 
-- `/admin` lists the 14 programs, with "ሰዓት አልተረጋገጠም" / "ቦታ አልተረጋገጠም" where the time or venue is not confirmed yet.
-- Each program has a form: names, date, time (with the Ethiopian date and clock shown live), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether it shows on the map, and a committee note the public never sees.
-- It warns, without blocking, when the date is not a Sunday, when reminders were already sent and the date or time changes, when the date is past or out of stop order, and about spellings the committee does not use. It refuses empty names and impossible dates, with the reason in Amharic.
+- `/admin` lists every program in date order, with its stop number ("—" for one not shown on the map), and "ሰዓት አልተረጋገጠም" / "ቦታ አልተረጋገጠም" where the time or venue is not confirmed yet. "+ አዲስ መርሐግብር ጨምር" adds a program.
+- Each program has a form: names, date, an optional last day for a program of several days, time (with the Ethiopian date and clock shown live), whether the time is confirmed, venue, topic, speaker and photo, sub-programs, whether it shows on the map, and a committee note the public never sees.
+- It warns, without blocking, when the date is not a Sunday (most programs are, not all), when reminders were already sent and the date or time changes, when the date is past, and about spellings the committee does not use. It refuses empty names, impossible dates and a last day before the first, with the reason in Amharic.
+- Stop numbers and the route follow the dates of the programs shown on the map. A moved or added program takes its place by date, and the numbers after it shift by themselves.
 - Saving updates the map and the bot **at once**. Each save is recorded (who, when, old and new values), and the last ten changes show at the bottom of the program's page.
 - Photos: jpg, png or webp up to 5 MB, cropped to a 480×480 square. A photo is saved to `UPLOAD_DIR` as soon as it is uploaded; the program uses it once "አስቀምጥ" is pressed. Photos uploaded but never saved stay in `uploads/speakers/`; they are harmless and can be deleted by hand.
 - `/admin/stats` (ቁጥሮች): subscriber counts, subscriptions and reminders sent per program, and the next send time. Numbers only, no names.
@@ -523,6 +524,15 @@ Committee members edit programs on their phones at `https://80th.temro.org/admin
 They will also get the reminder summaries ("📬 ማሳሰቢያዎች").
 
 **Removing an admin:** delete their id from `ADMIN_CHAT_IDS`, then `pm2 restart temro80-web temro80-bot`. From then on every admin page and upload refuses them, even with a sign-in that has not expired, and `/admin` in the bot gives them the normal help reply. To sign **everyone** out at once (e.g. a phone was lost), also put a new `ADMIN_SESSION_SECRET` in `.env` (`openssl rand -base64 48`) before the restart.
+
+### Changing the schedule
+
+All of it on the admin page, never with the seed and never by deleting rows. Each change reaches the map, the bot and the reminders at once, and is in the program's change log.
+
+- **Move a date:** open the program, change "ቀን" (and "የመጨረሻ ቀን" if it has one), "አስቀምጥ". Its stop number and place on the route follow the new date. Reminders not yet sent go out on the new schedule; reminders already sent are not sent again (the form warns when some went out).
+- **Cancel a program:** open it, untick "በካርታው ላይ ይታይ", "አስቀምጥ". It disappears from the map, the bot's list and `/my`, and no further reminders go out for it. Its subscribers get no message about it; their reminders just stop. Never delete it: that would also delete its subscriptions and reminder log. Ticking the box again brings it back.
+- **Add a program:** "+ አዲስ መርሐግብር ጨምር" on `/admin`. The "የአድራሻ ስም" is the program's address (`/events/<name>`) and the bot's link: Latin lowercase letters, digits and hyphens (e.g. `timket-exhibition`). It must be unused and **cannot be changed later**, so check it before saving. Fill in only what the committee confirmed; leave "ሰዓቱ ተረጋግጧል" unticked until the time is confirmed (the countdown then uses the 09:30 placeholder and the pages say "ሰዓቱ በቅርቡ ይገለጻል"). A speaker photo can be added after saving, on the program's page. Everyone subscribed to "all programs" gets its reminders automatically.
+- **A program of several days:** set "የመጨረሻ ቀን" to its last day (at most two weeks after the first). It shows as e.g. "ሰኞ ጥር ፲ እና ማክሰኞ ጥር ፲፩" ("ጥር ፲–፲፩" where space is tight), counts as happening now from its start until the end of its last day, and the countdown and every reminder count to the **first** day. Leave it empty for a one-day program.
 
 ### Fallback: Prisma Studio over an SSH tunnel
 
@@ -546,7 +556,7 @@ The `DATABASE_URL` given on the command line takes priority over your local `.en
 
 **3. Edit the `Event` table.** Rules:
 
-- `startsAt` is shown in **UTC**. Addis time is UTC+3, so 09:30 Addis is `06:30` UTC on the same day. Every program is on a **Sunday**.
+- `startsAt` is shown in **UTC**. Addis time is UTC+3, so 09:30 Addis is `06:30` UTC on the same day. `endDate` is a plain date (the last day of a program of several days), or empty. The `order` column is no longer used: stop numbers follow the dates.
 - When you confirm a time, also set `startTimeConfirmed` to true and `timeLabel` to the Ethiopian-clock wording (e.g. `ከጠዋቱ 3:30 ጀምሮ`).
 - Use the committee's spelling (መርሐግብር, እሑድ, ኅዳር, ኹላችኹም, አባ ኃይለ ገብርኤል). Never fill in speakers, topics or venues that are not confirmed.
 - Changing a date moves the reminders that are not yet sent. Reminders already sent are not sent again.

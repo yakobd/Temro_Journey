@@ -24,10 +24,10 @@ function toBotEvent(row: Event): BotEvent {
 // ---------------------------------------------------------------------------
 // Events
 
-/** Every published program, by start time. */
+/** Every published program in date order, numbered as on the map. */
 export async function publishedEvents(db: PrismaClient): Promise<BotEvent[]> {
-  const rows = await db.event.findMany({ where: { published: true }, orderBy: { startsAt: "asc" } });
-  return rows.map(toBotEvent);
+  const rows = await db.event.findMany({ where: { published: true }, orderBy: [{ startsAt: "asc" }, { slug: "asc" }] });
+  return rows.map((row, i) => ({ ...toJubileeEvent(row, i + 1), id: row.id }));
 }
 
 /** Published programs that have not started yet (the ones worth reminding about). */

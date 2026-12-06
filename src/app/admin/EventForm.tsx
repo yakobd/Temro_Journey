@@ -6,13 +6,15 @@ import {
   FIELD_LABELS,
   datePreview,
   formWarnings,
+  rangePreview,
   timePreview,
   type EventFormInput,
   type FormField,
+  type NewEventFormInput,
   type WarningContext,
 } from "@/lib/admin/event-form";
 import { TIME_TBA, VENUE_TBA } from "@/lib/event-display";
-import { saveEvent } from "./actions";
+import { createEvent, saveEvent } from "./actions";
 import { INITIAL_SAVE_STATE } from "./save-state";
 import styles from "./admin.module.css";
 
@@ -20,17 +22,33 @@ import styles from "./admin.module.css";
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-interface Props {
-  slug: string;
-  initial: EventFormInput;
-  /** updatedAt when the page was loaded, to catch a conflicting edit by another admin */
-  version: string;
-  context: WarningContext;
-}
+type Props =
+  | {
+      /** Edit a stored program */
+      mode: "edit";
+      slug: string;
+      initial: EventFormInput;
+      /** updatedAt when the page was loaded, to catch a conflicting edit by another admin */
+      version: string;
+      context: WarningContext;
+    }
+  | {
+      /** Add a new program (with its slug) */
+      mode: "create";
+      initial: NewEventFormInput;
+      context: WarningContext;
+    };
 
-export function EventForm({ slug, initial, version, context }: Props) {
-  const [values, setValues] = useState(initial);
-  const [state, formAction, pending] = useActionState(saveEvent.bind(null, slug), INITIAL_SAVE_STATE);
+export function EventForm(props: Props) {
+  const { mode, context } = props;
+  const editSlug = mode === "edit" ? props.slug : null;
+  const [values, setValues] = useState<NewEventFormInput>(
+    mode === "edit" ? { ...props.initial, slug: props.slug } : props.initial,
+  );
+  const [state, formAction, pending] = useActionState(
+    editSlug === null ? createEvent : saveEvent.bind(null, editSlug),
+    INITIAL_SAVE_STATE,
+  );
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -42,12 +60,14 @@ export function EventForm({ slug, initial, version, context }: Props) {
   const warnings = formWarnings(values, context);
   const errors = state.errors;
   const date = datePreview(values.date);
+  const range = rangePreview(values.date, values.endDate);
+  const endDay = datePreview(values.endDate);
   const time = timePreview(values.time);
 
   async function uploadPhoto(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || editSlug === null) return;
     setPhotoError(null);
     if (!PHOTO_TYPES.includes(file.type)) return setPhotoError("የ jpg፣ png ወይም webp ፎቶ ብቻ ይስቀሉ።");
     if (file.size > MAX_PHOTO_BYTES) return setPhotoError("ፎቶው ከአምስት ሜጋባይት መብለጥ የለበትም።");
@@ -55,7 +75,7 @@ export function EventForm({ slug, initial, version, context }: Props) {
     setPhotoBusy(true);
     try {
       const body = new FormData();
-      body.append("slug", slug);
+      body.append("slug", editSlug);
       body.append("photo", file);
       const res = await fetch("/api/admin/photo", { method: "POST", body });
       const json = (await res.json().catch(() => ({}))) as { path?: string; error?: string };
@@ -68,7 +88,10 @@ export function EventForm({ slug, initial, version, context }: Props) {
     }
   }
 
-  const text = (field: FormField, props: { hint?: string; placeholder?: string; multiline?: boolean; required?: boolean } = {}) => (
+  const text = (
+    field: FormField,
+    props: { hint?: string; placeholder?: string; multiline?: boolean; required?: boolean; latin?: boolean } = {},
+  ) => (
     <label className={styles.field}>
       <span className={styles.label}>{FIELD_LABELS[field]}</span>
       {props.multiline ? (
@@ -89,6 +112,7 @@ export function EventForm({ slug, initial, version, context }: Props) {
           placeholder={props.placeholder}
           required={props.required}
           aria-invalid={!!errors[field]}
+          {...(props.latin ? { dir: "ltr", lang: "en", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } : {})}
         />
       )}
       {props.hint && <span className={styles.hint}>{props.hint}</span>}
@@ -98,11 +122,27 @@ export function EventForm({ slug, initial, version, context }: Props) {
 
   return (
     <form action={formAction} className={styles.form} noValidate>
-      <input type="hidden" name="version" value={state.version ?? version} />
+      {mode === "edit" && <input type="hidden" name="version" value={state.version ?? props.version} />}
       <input type="hidden" name="speakerPhoto" value={values.speakerPhoto} />
 
       <fieldset className={styles.fieldset}>
         <legend>ስም</legend>
+        {mode === "create" ? (
+          text("slug", {
+            required: true,
+            latin: true,
+            placeholder: "timket-exhibition",
+            hint: "በአስተዳዳሪ ገጹ አድራሻና በቴሌግራም አገናኞች ውስጥ ይገባል። በላቲን ትናንሽ ፊደላት፣ በቁጥሮችና በሰረዝ ብቻ። መርሐግብሩ ከተፈጠረ በኋላ አይቀየርም።",
+          })
+        ) : (
+          <div className={styles.field}>
+            <span className={styles.label}>{FIELD_LABELS.slug}</span>
+            <span className={styles.preview} dir="ltr" lang="en">
+              {props.slug}
+            </span>
+            <span className={styles.hint}>የአድራሻ ስሙ አይቀየርም።</span>
+          </div>
+        )}
         {text("title", { required: true })}
         {text("shortTitle", { required: true, hint: "በካርታው ማረፊያ፣ በቴሌግራም መልእክቶችና በማሳሰቢያዎቹ ላይ የሚታይ አጭር ስም።" })}
       </fieldset>
@@ -123,6 +163,24 @@ export function EventForm({ slug, initial, version, context }: Props) {
             {date ?? "—"}
           </span>
           {errors.date && <span className={styles.error}>{errors.date}</span>}
+        </label>
+        <label className={styles.field}>
+          <span className={styles.label}>{FIELD_LABELS.endDate}</span>
+          <input
+            type="date"
+            className={`${styles.input} ${errors.endDate ? styles.invalid : ""}`}
+            name="endDate"
+            value={values.endDate}
+            min={values.date || undefined}
+            onChange={set("endDate")}
+          />
+          <span className={styles.preview} aria-live="polite">
+            {range ? `መርሐግብሩ፦ ${range}` : values.endDate ? (endDay ?? "—") : "አንድ ቀን"}
+          </span>
+          <span className={styles.hint}>
+            ለአንድ ቀን መርሐግብር ባዶ ይተዉት። ቆጠራውና ማሳሰቢያዎቹ ወደ መጀመሪያው ቀን ይቆጥራሉ፤ መርሐግብሩ እስከ መጨረሻው ቀን ማብቂያ ድረስ «እየተካሄደ» ይባላል።
+          </span>
+          {errors.endDate && <span className={styles.error}>{errors.endDate}</span>}
         </label>
         <label className={styles.field}>
           <span className={styles.label}>{FIELD_LABELS.time}</span>
@@ -163,23 +221,29 @@ export function EventForm({ slug, initial, version, context }: Props) {
         {text("speakerName")}
         <div className={styles.field}>
           <span className={styles.label}>{FIELD_LABELS.speakerPhoto}</span>
-          <div className={styles.photoRow}>
-            {values.speakerPhoto ? (
-              <Image src={values.speakerPhoto} alt="" width={88} height={88} className={styles.photo} unoptimized />
-            ) : (
-              <span className={styles.photoEmpty}>ፎቶ የለም</span>
-            )}
-            <label className={styles.fileLabel}>
-              {photoBusy ? "በመስቀል ላይ…" : values.speakerPhoto ? "ፎቶ ቀይር" : "ፎቶ ስቀል"}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} disabled={photoBusy} />
-            </label>
-            {values.speakerPhoto && (
-              <button type="button" className={styles.btn} onClick={() => setValues((v) => ({ ...v, speakerPhoto: "" }))}>
-                አስወግድ
-              </button>
-            )}
-          </div>
-          <span className={styles.hint}>jpg፣ png ወይም webp፣ እስከ አምስት ሜጋባይት። ፎቶው ካሬ ሆኖ ይቆረጣል። ለውጡ «አስቀምጥ» ሲጫኑ ይመዘገባል።</span>
+          {mode === "create" ? (
+            <span className={styles.hint}>ፎቶ መርሐግብሩ ከተፈጠረ በኋላ በመርሐግብሩ ገጽ ላይ ይሰቀላል።</span>
+          ) : (
+            <>
+              <div className={styles.photoRow}>
+                {values.speakerPhoto ? (
+                  <Image src={values.speakerPhoto} alt="" width={88} height={88} className={styles.photo} unoptimized />
+                ) : (
+                  <span className={styles.photoEmpty}>ፎቶ የለም</span>
+                )}
+                <label className={styles.fileLabel}>
+                  {photoBusy ? "በመስቀል ላይ…" : values.speakerPhoto ? "ፎቶ ቀይር" : "ፎቶ ስቀል"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} disabled={photoBusy} />
+                </label>
+                {values.speakerPhoto && (
+                  <button type="button" className={styles.btn} onClick={() => setValues((v) => ({ ...v, speakerPhoto: "" }))}>
+                    አስወግድ
+                  </button>
+                )}
+              </div>
+              <span className={styles.hint}>jpg፣ png ወይም webp፣ እስከ አምስት ሜጋባይት። ፎቶው ካሬ ሆኖ ይቆረጣል። ለውጡ «አስቀምጥ» ሲጫኑ ይመዘገባል።</span>
+            </>
+          )}
           {(photoError ?? errors.speakerPhoto) && <span className={styles.error}>{photoError ?? errors.speakerPhoto}</span>}
         </div>
       </fieldset>
@@ -190,7 +254,10 @@ export function EventForm({ slug, initial, version, context }: Props) {
           <input type="checkbox" name="published" checked={values.published} onChange={set("published")} />
           <span>
             {FIELD_LABELS.published}
-            <small>ካልተመረጠ መርሐግብሩ ከካርታው፣ ከቴሌግራም መልእክቶቹና ከማሳሰቢያዎቹ ይደበቃል።</small>
+            <small>
+              ካልተመረጠ መርሐግብሩ ከካርታው፣ ከቴሌግራም መልእክቶቹና ከማሳሰቢያዎቹ ይደበቃል (መርሐግብሩ ሲሰረዝ እንዲህ ያድርጉ፤ አይጠፋም)። የማረፊያ
+              ቁጥሮቹ በሚታዩት መርሐግብሮች የቀን ቅደም ተከተል ራሳቸው ይስተካከላሉ።
+            </small>
           </span>
         </label>
         {text("note", { multiline: true })}
@@ -218,7 +285,7 @@ export function EventForm({ slug, initial, version, context }: Props) {
           </p>
         )}
         <button type="submit" className={styles.primary} disabled={pending || photoBusy}>
-          {pending ? "በማስቀመጥ ላይ…" : "አስቀምጥ"}
+          {pending ? "በማስቀመጥ ላይ…" : mode === "create" ? "መርሐግብሩን ጨምር" : "አስቀምጥ"}
         </button>
       </div>
     </form>

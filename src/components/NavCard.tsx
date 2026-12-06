@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { formatEthiopianLong, formatGregorianShort } from "@/lib/ethiopian-date";
+import { eventDateGregorian, eventDateLong } from "@/lib/event-display";
 import type { JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { Countdown } from "./Countdown";
@@ -31,7 +31,7 @@ export function NavCard({ next, now, ref }: Props) {
       const live = now >= next.startsAt;
       label = live ? "አሁን እየተካሄደ ነው" : `ቀጣይ መዳረሻ · ማረፊያ ${gz(next.order)}`;
       name = next.title;
-      detail = `${formatEthiopianLong(next.startsAt)} · ${formatGregorianShort(next.startsAt)}`;
+      detail = `${eventDateLong(next)} · ${eventDateGregorian(next)}`;
       countdown = live ? 0 : next.startsAt - now;
     }
   }

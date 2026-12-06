@@ -392,6 +392,20 @@
   opacity: 0.6;
 }
 
+/* "Add a program" on the program list: a link that looks like the primary button. */
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin: 4px 0 14px;
+  border-radius: 12px;
+  background: var(--maroon);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .status {
   font-size: 14px;
   font-weight: 600;

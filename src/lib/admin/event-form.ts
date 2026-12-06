@@ -1,22 +1,26 @@
 /**
- * The admin page's program form: reading, validation, warnings and the audit
- * diff. Pure, and safe for client components: the form shows the same
- * warnings live that the server checks on save.
+ * The admin page's program form (editing a program, or adding a new one):
+ * reading, validation, warnings and the audit diff. Pure, and safe for client
+ * components: the form shows the same warnings live that the server checks on save.
  *
  * Times are entered on the Western clock (an <input type="time">) and shown on
- * the Ethiopian clock beside it; the date is Gregorian with the Ethiopian date
- * beside it. Both are stored as one instant (startsAt), Addis Ababa time.
+ * the Ethiopian clock beside it; dates are Gregorian with the Ethiopian date
+ * beside them. The first day and time are stored as one instant (startsAt,
+ * Addis Ababa time); a program of several days also has its last day (endDate).
  */
 
 import {
   addisInstant,
   ethiopianTimeLabel,
   formatEthiopianLong,
+  gregorianToJdn,
   toAddis,
   weekdayName,
   weekdayOf,
   type GregorianDate,
 } from "../ethiopian-date";
+import { eventDateLong } from "../event-display";
+import { dateColumnToGregorian, gregorianToDateColumn } from "../events";
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -25,8 +29,10 @@ import {
 export interface EventFormInput {
   title: string;
   shortTitle: string;
-  /** YYYY-MM-DD, Gregorian */
+  /** YYYY-MM-DD, Gregorian: the (first) day */
   date: string;
+  /** YYYY-MM-DD, Gregorian: the last day of a program of several days; empty for one day */
+  endDate: string;
   /** HH:MM, Western clock, Addis Ababa */
   time: string;
   startTimeConfirmed: boolean;
@@ -42,13 +48,20 @@ export interface EventFormInput {
   note: string;
 }
 
-export type FormField = keyof EventFormInput;
+/** The form for a new program: the same fields plus its slug. */
+export interface NewEventFormInput extends EventFormInput {
+  slug: string;
+}
+
+export type FormField = keyof NewEventFormInput;
 
 /** The database update a valid form makes. */
 export interface EventUpdate {
   title: string;
   shortTitle: string;
   startsAt: Date;
+  /** DATE column (midnight UTC of the last day), or null for a one-day program */
+  endDate: Date | null;
   startTimeConfirmed: boolean;
   /** Derived from the time when it is confirmed ("ከጠዋቱ 3:30 ጀምሮ"), else null */
   timeLabel: string | null;
@@ -65,9 +78,11 @@ export interface EventUpdate {
 
 /** Amharic labels, for the form and the audit log. */
 export const FIELD_LABELS: Record<FormField | "startsAt" | "timeLabel", string> = {
+  slug: "የአድራሻ ስም (በላቲን ፊደላት)",
   title: "የመርሐግብሩ ሙሉ ስም",
   shortTitle: "አጭር ስም (በካርታው ላይ)",
   date: "ቀን (በፈረንጆች አቆጣጠር)",
+  endDate: "የመጨረሻ ቀን (ከአንድ ቀን በላይ ለሚቆይ መርሐግብር ብቻ)",
   time: "የመጀመሪያ ሰዓት (በፈረንጆች ሰዓት)",
   startsAt: "ቀንና ሰዓት",
   startTimeConfirmed: "ሰዓቱ ተረጋግጧል",
@@ -95,16 +110,32 @@ const MAX_LENGTH: Partial<Record<FormField, number>> = {
 };
 const MAX_PARTS = 12;
 const MAX_PART_LENGTH = 120;
+/** Longest program, first day to last day. */
+export const MAX_PROGRAM_DAYS = 14;
+
+/**
+ * Slugs: Latin lowercase letters and digits, words joined by single hyphens. They appear in
+ * the admin page's address and the bot's links (`e_<slug>`, at most 64 characters).
+ */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_MIN = 3;
+const SLUG_MAX = 50;
+/** Taken by the admin page's own addresses (/admin/events/new). */
+const RESERVED_SLUGS = new Set(["new"]);
 
 export const MESSAGES = {
   required: "ይህ መስክ መሞላት አለበት።",
   tooLong: "በጣም ረጅም ነው፤ እባክዎ ያሳጥሩት።",
   date: "ትክክለኛ ቀን ያስገቡ።",
   time: "ትክክለኛ ሰዓት ያስገቡ (ለምሳሌ 09:30)።",
+  endBeforeStart: "የመጨረሻው ቀን ከመጀመሪያው ቀን በኋላ መሆን አለበት።",
+  endTooFar: "መርሐግብሩ ከሁለት ሳምንት በላይ ሊቆይ አይችልም፤ ቀኑን ያረጋግጡ።",
   photo: "የፎቶው አድራሻ ትክክል አይደለም። ፎቶውን እንደገና ይስቀሉ።",
   speakerNameNeeded: "ማዕረግ ወይም ፎቶ ካለ የተናጋሪው ስም ያስፈልጋል።",
   tooManyParts: "ንዑስ መርሐግብሮቹ በጣም ብዙ ናቸው።",
   partTooLong: "ከንዑስ መርሐግብሮቹ አንዱ በጣም ረጅም ነው።",
+  slugFormat: "በላቲን ትናንሽ ፊደላት (a–z)፣ በቁጥሮችና በሰረዝ (-) ብቻ ይጻፍ፤ ከሦስት እስከ ሃምሳ ፊደላት። ለምሳሌ፦ timket-exhibition",
+  slugTaken: "ይህ የአድራሻ ስም ተይዟል፤ ሌላ ይምረጡ።",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -121,6 +152,7 @@ export function readEventForm(get: (name: string) => FormDataEntryValue | null):
     title: text("title"),
     shortTitle: text("shortTitle"),
     date: text("date"),
+    endDate: text("endDate"),
     time: text("time"),
     startTimeConfirmed: checked("startTimeConfirmed"),
     venue: text("venue"),
@@ -136,11 +168,21 @@ export function readEventForm(get: (name: string) => FormDataEntryValue | null):
   };
 }
 
+/** The new-program form: the slug too (lowercased, so "Timket" is not refused for a capital). */
+export function readNewEventForm(get: (name: string) => FormDataEntryValue | null): NewEventFormInput {
+  const slug = get("slug");
+  return { ...readEventForm(get), slug: typeof slug === "string" ? slug.trim().toLowerCase() : "" };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const isoDate = (d: GregorianDate) => `${d.year}-${pad(d.month)}-${pad(d.day)}`;
+
 /** The form's starting values for a stored program. */
 export function formFromEvent(e: {
   title: string;
   shortTitle: string;
   startsAt: Date | number;
+  endDate: Date | null;
   startTimeConfirmed: boolean;
   venue: string | null;
   topic: string | null;
@@ -153,11 +195,11 @@ export function formFromEvent(e: {
   note: string | null;
 }): EventFormInput {
   const a = toAddis(e.startsAt);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return {
     title: e.title,
     shortTitle: e.shortTitle,
-    date: `${a.year}-${pad(a.month)}-${pad(a.day)}`,
+    date: isoDate(a),
+    endDate: e.endDate ? isoDate(dateColumnToGregorian(e.endDate)) : "",
     time: `${pad(a.hour)}:${pad(a.minute)}`,
     startTimeConfirmed: e.startTimeConfirmed,
     venue: e.venue ?? "",
@@ -169,6 +211,28 @@ export function formFromEvent(e: {
     parts: e.parts.join("\n"),
     published: e.published,
     note: e.note ?? "",
+  };
+}
+
+/** A blank new program: published, at the usual 09:30 placeholder (time not confirmed). */
+export function emptyNewEventForm(): NewEventFormInput {
+  return {
+    slug: "",
+    title: "",
+    shortTitle: "",
+    date: "",
+    endDate: "",
+    time: "09:30",
+    startTimeConfirmed: false,
+    venue: "",
+    topic: "",
+    topicSubtitle: "",
+    speakerTitle: "",
+    speakerName: "",
+    speakerPhoto: "",
+    parts: "",
+    published: true,
+    note: "",
   };
 }
 
@@ -207,6 +271,17 @@ export function datePreview(date: string): string | null {
   return d ? formatEthiopianLong(addisInstant(d, 12)) : null;
 }
 
+/**
+ * Live preview beside the last-day input, for the whole program:
+ * "ሰኞ ጥር ፲ እና ማክሰኞ ጥር ፲፩ ቀን ፳፻፲፱ ዓ.ም". Null unless both days are valid and in order.
+ */
+export function rangePreview(date: string, endDate: string): string | null {
+  const first = parseFormDate(date);
+  const last = parseFormDate(endDate);
+  if (!first || !last || gregorianToJdn(last) <= gregorianToJdn(first)) return null;
+  return eventDateLong({ startsAt: addisInstant(first, 12), endDate: last });
+}
+
 /** Live preview beside the time input: "ከጠዋቱ 3:30". */
 export function timePreview(time: string): string | null {
   const t = parseFormTime(time);
@@ -237,7 +312,7 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
   for (const field of ["title", "shortTitle"] as const) {
     if (!input[field]) errors[field] = MESSAGES.required;
   }
-  for (const [field, max] of Object.entries(MAX_LENGTH) as [FormField, number][]) {
+  for (const [field, max] of Object.entries(MAX_LENGTH) as [keyof EventFormInput, number][]) {
     const value = input[field];
     if (typeof value === "string" && [...value].length > max) errors[field] = MESSAGES.tooLong;
   }
@@ -246,6 +321,19 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
   if (!date) errors.date = input.date ? MESSAGES.date : MESSAGES.required;
   const time = parseFormTime(input.time);
   if (!time) errors.time = input.time ? MESSAGES.time : MESSAGES.required;
+
+  // The last day: optional. The same day as the first means a one-day program.
+  let endDate: GregorianDate | null = null;
+  if (input.endDate) {
+    endDate = parseFormDate(input.endDate);
+    if (!endDate) errors.endDate = MESSAGES.date;
+    else if (date) {
+      const days = gregorianToJdn(endDate) - gregorianToJdn(date);
+      if (days < 0) errors.endDate = MESSAGES.endBeforeStart;
+      else if (days + 1 > MAX_PROGRAM_DAYS) errors.endDate = MESSAGES.endTooFar;
+      else if (days === 0) endDate = null;
+    }
+  }
 
   if (input.speakerPhoto && !PHOTO_PATH.test(input.speakerPhoto)) errors.speakerPhoto = MESSAGES.photo;
   if ((input.speakerTitle || input.speakerPhoto) && !input.speakerName && !errors.speakerName) {
@@ -265,6 +353,7 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
       title: input.title,
       shortTitle: input.shortTitle,
       startsAt: new Date(addisInstant(date, time.hour, time.minute)),
+      endDate: endDate && gregorianToDateColumn(endDate),
       startTimeConfirmed: input.startTimeConfirmed,
       timeLabel: input.startTimeConfirmed ? `${ethiopianTimeLabel(time.hour, time.minute)} ጀምሮ` : null,
       venue: orNull(input.venue),
@@ -280,17 +369,35 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
   };
 }
 
+/** Whether a slug has the right form (uniqueness is checked against the database on save). */
+export function slugError(slug: string): string | null {
+  if (!slug) return MESSAGES.required;
+  if (slug.length < SLUG_MIN || slug.length > SLUG_MAX || !SLUG_RE.test(slug)) return MESSAGES.slugFormat;
+  if (RESERVED_SLUGS.has(slug)) return MESSAGES.slugTaken;
+  return null;
+}
+
+export type NewEventValidation =
+  | { ok: true; slug: string; data: EventUpdate }
+  | { ok: false; errors: Partial<Record<FormField, string>> };
+
+/** The new-program form: every field of validateEventForm, plus the slug. */
+export function validateNewEventForm(input: NewEventFormInput): NewEventValidation {
+  const result = validateEventForm(input);
+  const slug = slugError(input.slug);
+  if (!result.ok) return { ok: false, errors: slug ? { ...result.errors, slug } : result.errors };
+  if (slug) return { ok: false, errors: { slug } };
+  return { ok: true, slug: input.slug, data: result.data };
+}
+
 // ---------------------------------------------------------------------------
 // Warnings (never block saving)
 
 export interface WarningContext {
-  /** The program as stored, before this edit */
-  originalStartsAt: number;
+  /** The program as stored, before this edit; null for a new program */
+  originalStartsAt: number | null;
   /** Reminders already sent for this program (ReminderLog rows) */
   remindersSent: number;
-  /** The programs just before and after this one by stop number, to catch an order mix-up */
-  previous?: { shortTitle: string; startsAt: number } | null;
-  next?: { shortTitle: string; startsAt: number } | null;
   now: number;
 }
 
@@ -308,8 +415,9 @@ export function formWarnings(input: EventFormInput, ctx: WarningContext): string
   const date = parseFormDate(input.date);
   const startsAt = formInstant(input.date, input.time);
 
+  // Most programs are on a Sunday, so another weekday is worth a second look (not an error).
   if (date && weekdayOf(date) !== 0) {
-    warnings.push(`የመረጡት ቀን ${weekdayName(weekdayOf(date))} ነው። መርሐግብሮቹ በሙሉ እሑድ ናቸው፤ ቀኑን ያረጋግጡ።`);
+    warnings.push(`የመረጡት ቀን ${weekdayName(weekdayOf(date))} ነው እንጂ እሑድ አይደለም፤ ቀኑን ያረጋግጡ።`);
   }
   if (startsAt !== null && startsAt !== ctx.originalStartsAt) {
     if (ctx.remindersSent > 0) {
@@ -318,12 +426,6 @@ export function formWarnings(input: EventFormInput, ctx: WarningContext): string
       );
     }
     if (startsAt < ctx.now) warnings.push("የመረጡት ቀን አልፏል።");
-    if (ctx.previous && startsAt <= ctx.previous.startsAt) {
-      warnings.push(`ቀኑ ከቀደመው ማረፊያ («${ctx.previous.shortTitle}») በፊት ነው፤ የማረፊያ ቁጥሮቹ ቅደም ተከተል ይዛባል።`);
-    }
-    if (ctx.next && startsAt >= ctx.next.startsAt) {
-      warnings.push(`ቀኑ ከሚቀጥለው ማረፊያ («${ctx.next.shortTitle}») በኋላ ነው፤ የማረፊያ ቁጥሮቹ ቅደም ተከተል ይዛባል።`);
-    }
   }
 
   const allText = [input.title, input.shortTitle, input.venue, input.topic, input.topicSubtitle, input.speakerTitle, input.speakerName, input.parts].join("\n");
@@ -340,6 +442,7 @@ export const AUDIT_FIELDS = [
   "title",
   "shortTitle",
   "startsAt",
+  "endDate",
   "startTimeConfirmed",
   "timeLabel",
   "venue",
@@ -353,7 +456,8 @@ export const AUDIT_FIELDS = [
   "note",
 ] as const;
 
-export type AuditField = (typeof AUDIT_FIELDS)[number];
+/** Fields in the audit log. "slug" appears only in the entry that created a program. */
+export type AuditField = (typeof AUDIT_FIELDS)[number] | "slug";
 export type AuditValue = string | boolean | string[] | null;
 
 export interface AuditChange {
@@ -362,23 +466,37 @@ export interface AuditChange {
   new: AuditValue;
 }
 
-function auditValue(v: unknown): AuditValue {
-  if (v instanceof Date) return v.toISOString();
+function auditValue(field: AuditField, v: unknown): AuditValue {
+  // endDate is a calendar date: keep only YYYY-MM-DD.
+  if (v instanceof Date) return field === "endDate" ? v.toISOString().slice(0, 10) : v.toISOString();
   if (v === undefined || v === "") return null;
   if (Array.isArray(v)) return v.map(String);
   if (typeof v === "string" || typeof v === "boolean" || v === null) return v;
   return String(v);
 }
 
+type Audited = Record<(typeof AUDIT_FIELDS)[number], unknown>;
+
 /** The fields that change, with old and new values as stored (JSON-safe). */
-export function diffEvent(before: Record<AuditField, unknown>, after: Record<AuditField, unknown>): AuditChange[] {
+export function diffEvent(before: Audited, after: Audited): AuditChange[] {
   const changes: AuditChange[] = [];
   for (const field of AUDIT_FIELDS) {
-    const oldValue = auditValue(before[field]);
-    const newValue = auditValue(after[field]);
+    const oldValue = auditValue(field, before[field]);
+    const newValue = auditValue(field, after[field]);
     if (JSON.stringify(oldValue) !== JSON.stringify(newValue)) changes.push({ field, old: oldValue, new: newValue });
   }
   return changes;
+}
+
+/** The audit entry for a new program: its slug, then every field it was created with. */
+export function creationChanges(slug: string, data: EventUpdate): AuditChange[] {
+  const empty = Object.fromEntries(AUDIT_FIELDS.map((f) => [f, null])) as Audited;
+  return [{ field: "slug", old: null, new: slug }, ...diffEvent(empty, data)];
+}
+
+/** Whether an audit entry is the one that created the program. */
+export function isCreation(changes: readonly AuditChange[]): boolean {
+  return changes.some((c) => c.field === "slug");
 }
 
 /** An audit value for people: dates on the Ethiopian calendar and clock, yes/no, lists. */
@@ -391,6 +509,10 @@ export function formatAuditValue(field: AuditField, value: AuditValue): string {
     if (Number.isNaN(at)) return value;
     const { hour, minute } = toAddis(at);
     return `${formatEthiopianLong(at)} ${ethiopianTimeLabel(hour, minute)}`;
+  }
+  if (field === "endDate") {
+    const d = parseFormDate(value.slice(0, 10));
+    return d ? formatEthiopianLong(addisInstant(d, 12)) : value;
   }
   return value;
 }

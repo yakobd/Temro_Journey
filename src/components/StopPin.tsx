@@ -1,6 +1,6 @@
 import { memo, type Ref } from "react";
 import { gz } from "@/lib/geez";
-import { formatEthiopianWeekdayMonthDay } from "@/lib/ethiopian-date";
+import { eventDatePin } from "@/lib/event-display";
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { CrossIcon } from "./icons";
 import styles from "./StopPin.module.css";
@@ -49,7 +49,7 @@ function StopPinBase({ event, status, daysLeft, raised, onSelect, ref }: Props) 
       </span>
       <span className={styles.ch}>
         <b>{event.shortTitle}</b>
-        <i>{formatEthiopianWeekdayMonthDay(event.startsAt)}</i>
+        <i>{eventDatePin(event)}</i>
         <em>{pinStatusText(status, daysLeft)}</em>
       </span>
     </button>

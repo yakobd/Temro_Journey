@@ -13,15 +13,21 @@ datasource db {
 
 /// One jubilee program (a stop on the map).
 model Event {
-  id                 Int      @id @default(autoincrement())
-  slug               String   @unique
-  /// 1-based stop number on the route
-  order              Int
+  id                 Int       @id @default(autoincrement())
+  slug               String    @unique
+  /// Not used any more: stop numbers follow the date order of the published programs
+  /// (toJubileeEvents, stopNumbers). Kept, with a default, so the previous release still runs
+  /// after a rollback; it can be dropped in a later migration.
+  order              Int       @default(0)
   title              String
   shortTitle         String
   /// Start instant. 09:30 Addis (06:30 UTC) is a placeholder unless startTimeConfirmed.
-  startsAt           DateTime @db.Timestamptz(3)
-  startTimeConfirmed Boolean  @default(false)
+  /// The countdown and every reminder count to it, also for a program of several days.
+  startsAt           DateTime  @db.Timestamptz(3)
+  /// Last day (Addis date) of a program that runs over several days; null for a one-day program.
+  /// The program is live from startsAt until the end of this day.
+  endDate            DateTime? @db.Date
+  startTimeConfirmed Boolean   @default(false)
   /// Ethiopian-clock wording shown when the time is confirmed, e.g. "ከጠዋቱ 3:30 ጀምሮ"
   timeLabel          String?
   venue              String?
@@ -33,12 +39,12 @@ model Event {
   speakerPhoto       String?
   /// Sub-programs, e.g. "ሀ) የሕፃናት መርሐግብር"
   parts              String[]
-  isFinale           Boolean  @default(false)
+  isFinale           Boolean   @default(false)
   /// Internal note for the committee; never shown on the site
   note               String?
-  published          Boolean  @default(true)
-  createdAt          DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+  published          Boolean   @default(true)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
 
   subscriptions Subscription[]
   reminderLogs  ReminderLog[]

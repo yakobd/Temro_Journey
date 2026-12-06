@@ -137,14 +137,26 @@ describe("Ethiopian clock", () => {
 describe("events.json dates", () => {
   const { events } = rawFile;
 
-  it("has 14 programs", () => {
-    expect(events).toHaveLength(14);
+  it("has 15 programs (one of them cancelled)", () => {
+    expect(events).toHaveLength(15);
   });
 
-  it.each(events.map((e) => [e.order, e] as const))("program %i falls on a Sunday and matches its Ethiopian date", (_, e) => {
+  // Programs are not all on Sundays (the Timket exhibition is on a Monday and Tuesday), so
+  // each date is checked against the Ethiopian date written next to it instead.
+  it.each(events.map((e) => [e.slug, e] as const))("%s: each day converts to its Ethiopian date and back", (_, e) => {
     const g = parseIsoDate(e.date);
-    expect(weekdayOf(g)).toBe(0);
     expect(gregorianToEthiopian(g)).toEqual({ year: e.ec.year, month: e.ec.month, day: e.ec.day });
     expect(ethiopianToGregorian(e.ec)).toEqual(g);
+    if ("endDate" in e && e.endDate && "ecEnd" in e && e.ecEnd) {
+      const end = parseIsoDate(e.endDate);
+      expect(gregorianToEthiopian(end)).toEqual({ year: e.ecEnd.year, month: e.ecEnd.month, day: e.ecEnd.day });
+      expect(ethiopianToGregorian(e.ecEnd)).toEqual(end);
+    }
+  });
+
+  it("the Timket exhibition is on Monday ጥር ፲ and Tuesday ጥር ፲፩ ፳፻፲፱", () => {
+    expect(weekdayOf(parseIsoDate("2027-01-18"))).toBe(1);
+    expect(weekdayOf(parseIsoDate("2027-01-19"))).toBe(2);
+    expect(gregorianToEthiopian(parseIsoDate("2027-01-18"))).toEqual({ year: 2019, month: 5, day: 10 });
   });
 });

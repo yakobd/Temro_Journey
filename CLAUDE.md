@@ -2,7 +2,7 @@
 
 A "journey map" web app for the **80th jubilee of Temro Mastemar Sunday School** (ተምሮ ማስተማር ሰንበት ትምህርት ቤት) at **Meskaye Hizunan Medhanealem Gedam** (ምስካየ ኅዙናን መድኃኔዓለም ገዳም), Addis Ababa, Ethiopian Orthodox Tewahedo Church.
 
-The jubilee runs as 14 programs from Hidar to Ginbot 2019 E.C. (Nov 2026 to June 2027). The app shows them as stops on a stylised street map. A live "you are here" dot moves along the route by today's date, the next stop is the destination, and a countdown runs to it. A Telegram bot sends reminders before each program.
+The jubilee runs as 14 programs from Hidar to Ginbot 2019 E.C. (Nov 2026 to June 2027); the committee can add, move or cancel programs on the admin page. The app shows the published ones as stops on a stylised street map, numbered in date order. A live "you are here" dot moves along the route by today's date, the next stop is the destination, and a countdown runs to it. A Telegram bot sends reminders before each program.
 
 Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 
@@ -19,7 +19,7 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 ## Reference material (read before building UI)
 
 - `reference/prototype.html` is the **approved design**. Users and the committee have reviewed it. Port its look and behaviour faithfully: map drawing, pins with metadata cards, the "you are here" dot, the nav card with countdown, the bottom sheet, the event popup, and the dark theme. Do not redesign it.
-- `reference/events.json` is the source of truth for the 14 programs (transcribed from `reference/flyer-program-list.jpg`).
+- `reference/events.json` mirrors the schedule (first transcribed from `reference/flyer-program-list.jpg`, then updated with the committee's changes). It is the seed and the fallback; in production the database, edited on the admin page, is the true copy.
 - `public/images/` holds the logos, church photo and speaker photo.
 
 ## Stack
@@ -42,7 +42,9 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 - **Numerals rule.** Ge'ez numerals ONLY for Ethiopian dates (day and year) and stop numbers. Counts and durations in Amharic words ("ሁለት ሳምንት", "አንድ ሳምንት", "ሦስት ቀን", "ከሁለት ሳምንት በፊት"). The program count and page numbers in Arabic digits ("14 መርሐግብሮች", "1 / 3"). Clock times stay as they are ("ከጠዋቱ 3:00").
 - **No English words in user-facing Amharic text** (say "በቴሌግራም", not "bot"). Bot commands such as /my are the exception.
 - Weekday names: እሑድ ሰኞ ማክሰኞ ረቡዕ ሐሙስ ዓርብ ቅዳሜ.
-- Every program falls on a Sunday. If a date you compute is not a Sunday, the conversion is wrong.
+- Most programs fall on a Sunday, but not all (the Timket exhibition is on a Monday and Tuesday). Check dates by converting them to their Ethiopian date, not by their weekday. The admin form warns, without blocking, about a date that is not a Sunday.
+- A program can last several days (`endDate`, the last day). It is live from its start until the end of its last day (Addis); the countdown and all reminders count to the first day. Show it as "ሰኞ ጥር ፲ እና ማክሰኞ ጥር ፲፩", or "ጥር ፲–፲፩" where space is tight (`src/lib/event-display.ts`).
+- Stop numbers and the route follow the date order of published programs. Never rely on a stored order. Cancelling a program means unpublishing it; never delete rows.
 - Only one program has confirmed details so far (the research paper on ኅዳር ፳፯). For the others `startTimeConfirmed` is false: still count down to the 09:30 placeholder, but the event page says "ሰዓቱ በቅርቡ ይገለጻል". Never invent speakers, topics, venues or descriptions.
 
 ## Design tokens (from the prototype)
@@ -72,6 +74,5 @@ Built by Hiruy Technologies. Owner and reviewer: Jacob (GitHub `yakobd`).
 ## Open questions (do not guess; leave a TODO)
 
 - Exact day of program 1 (read as ኅዳር ፲፫ from a blurry flyer).
-- Programs 8 and 9 are listed in a different order on the flyer than by date.
 - Times and venues for every program except program 2.
 - Domain name and Telegram bot username.

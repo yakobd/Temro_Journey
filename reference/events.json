@@ -1,9 +1,8 @@
 {
-  "_readme": "Source of truth for the 14 jubilee programs, transcribed from reference/flyer-program-list.jpg. Dates are Gregorian (Africa/Addis_Ababa). Ethiopian date 2019 E.C.: Meskerem 1 = 2026-09-11. All dates verified to fall on Sundays. startTime 09:30 is a placeholder (Ethiopian 3:30) unless startTimeConfirmed is true.",
+  "_readme": "Source of truth for the jubilee programs, first transcribed from reference/flyer-program-list.jpg and kept in step with production's schedule (which the committee edits on the admin page). Dates are Gregorian (Africa/Addis_Ababa); each is checked against its Ethiopian date (2019 E.C.: Meskerem 1 = 2026-09-11). Most programs are on Sundays, not all. A program of several days has endDate (its last day) and ecEnd. Stop numbers follow the date order of the published programs; \"published\": false marks a cancelled program (never delete it). startTime 09:30 is a placeholder (Ethiopian 3:30) unless startTimeConfirmed is true.",
   "timezone": "Africa/Addis_Ababa",
   "events": [
     {
-      "order": 1,
       "slug": "thanksgiving",
       "title": "የምስጋና መርሐግብር",
       "shortTitle": "ምስጋና",
@@ -22,7 +21,6 @@
       "note": "Day is hard to read on the flyer (read as ኅዳር ፲፫); confirm with committee."
     },
     {
-      "order": 2,
       "slug": "research-paper-1",
       "title": "የጥናታዊ ጽሑፍ መርሐግብር",
       "shortTitle": "ጥናታዊ ጽሑፍ",
@@ -47,7 +45,6 @@
       }
     },
     {
-      "order": 3,
       "slug": "yaredawi-zema",
       "title": "የያሬዳዊ ዜማ እና መዝሙር መርሐግብር",
       "shortTitle": "ያሬዳዊ ዜማ",
@@ -65,7 +62,6 @@
       "isFinale": false
     },
     {
-      "order": 4,
       "slug": "run-and-walk",
       "title": "የሩጫ እና እርምጃ መርሐግብር",
       "shortTitle": "ሩጫ እና እርምጃ",
@@ -83,25 +79,30 @@
       "isFinale": false
     },
     {
-      "order": 5,
-      "slug": "panel-discussion",
-      "title": "የውይይት መድረክ (Panel Discussion)",
-      "shortTitle": "የውይይት መድረክ",
+      "slug": "timket-exhibition",
+      "title": "የጥምቀት ዐውደ ርእይ",
+      "shortTitle": "ጥምቀት ዐውደ ርእይ",
       "ec": {
         "year": 2019,
         "month": 5,
         "monthName": "ጥር",
-        "day": 9
+        "day": 10
       },
-      "date": "2027-01-17",
+      "date": "2027-01-18",
+      "ecEnd": {
+        "year": 2019,
+        "month": 5,
+        "monthName": "ጥር",
+        "day": 11
+      },
+      "endDate": "2027-01-19",
       "startTime": "09:30",
       "startTimeConfirmed": false,
       "timeLabel": null,
-      "venue": null,
+      "venue": "ጃንሆይ ሜዳ",
       "isFinale": false
     },
     {
-      "order": 6,
       "slug": "technology",
       "title": "የቴክኖሎጂና ዘመናዊ አሠራር መርሐግብር",
       "shortTitle": "ቴክኖሎጂ",
@@ -119,7 +120,6 @@
       "isFinale": false
     },
     {
-      "order": 7,
       "slug": "children-and-parents",
       "title": "የሕፃናት እና የወላጆች መርሐግብር",
       "shortTitle": "ሕፃናት እና ወላጆች",
@@ -141,7 +141,6 @@
       ]
     },
     {
-      "order": 8,
       "slug": "fundraising",
       "title": "የገቢ ማሰባሰቢያ መርሐግብር",
       "shortTitle": "ገቢ ማሰባሰቢያ",
@@ -159,7 +158,6 @@
       "isFinale": false
     },
     {
-      "order": 9,
       "slug": "research-paper-3",
       "title": "የጥናታዊ ጽሑፍ መርሐግብር (ሦስተኛ)",
       "shortTitle": "ጥናታዊ ጽሑፍ (ሦስተኛ)",
@@ -175,10 +173,28 @@
       "timeLabel": null,
       "venue": null,
       "isFinale": false,
-      "note": "Flyer lists this before the fundraising (Yekatit 14) event; ordered here by date. Confirm."
+      "note": "Cancelled by the committee (unpublished; never delete the row).",
+      "published": false
     },
     {
-      "order": 10,
+      "slug": "panel-discussion",
+      "title": "የውይይት መድረክ (Panel Discussion)",
+      "shortTitle": "የውይይት መድረክ",
+      "ec": {
+        "year": 2019,
+        "month": 6,
+        "monthName": "የካቲት",
+        "day": 21
+      },
+      "date": "2027-02-28",
+      "startTime": "09:30",
+      "startTimeConfirmed": false,
+      "timeLabel": null,
+      "venue": null,
+      "isFinale": false,
+      "note": "Moved by the committee from ጥር ፱ (2027-01-17) to የካቲት ፳፩ (2027-02-28)."
+    },
+    {
       "slug": "deaf-community",
       "title": "የመስማት የተሳናቸው መርሐግብር",
       "shortTitle": "መስማት የተሳናቸው",
@@ -196,7 +212,6 @@
       "isFinale": false
     },
     {
-      "order": 11,
       "slug": "exhibition",
       "title": "ዐውደ ርእይ መርሐግብር",
       "shortTitle": "ዐውደ ርእይ",
@@ -214,7 +229,6 @@
       "isFinale": false
     },
     {
-      "order": 12,
       "slug": "arts",
       "title": "የኪነ ጥበብ መርሐግብር",
       "shortTitle": "ኪነ ጥበብ",
@@ -232,7 +246,6 @@
       "isFinale": false
     },
     {
-      "order": 13,
       "slug": "abinet-and-monasteries",
       "title": "የአብነት ትምህርት ቤት እና ገዳማትን መዘከር መርሐግብር",
       "shortTitle": "አብነትና ገዳማት",
@@ -250,7 +263,6 @@
       "isFinale": false
     },
     {
-      "order": 14,
       "slug": "closing-ceremony",
       "title": "የበዓሉ መዝጊያ",
       "shortTitle": "የበዓሉ መዝጊያ",

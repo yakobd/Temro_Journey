@@ -10,12 +10,11 @@ import {
   ethiopianDateAt,
   ethiopianMonthName,
   ethiopianTimeLabel,
-  formatEthiopianLong,
   formatEthiopianMonthDay,
   formatEthiopianWeekdayMonthDay,
   toAddis,
 } from "../src/lib/ethiopian-date";
-import { eventTimeText, eventVenueText } from "../src/lib/event-display";
+import { eventDateLong, eventDateShort, eventTimeText, eventVenueText } from "../src/lib/event-display";
 import type { JubileeEvent } from "../src/lib/events";
 import { gz } from "../src/lib/geez";
 import { encodeCallback } from "./picker";
@@ -67,7 +66,7 @@ export function eventDetails(e: JubileeEvent): string {
   if (e.speaker) lines.push(`በ${escapeHtml(e.speaker.title)} ${escapeHtml(e.speaker.name)}`);
   // Text labels, not emoji: Android draws 📅 as a Gregorian calendar page next to the Ethiopian date.
   lines.push(
-    `<b>ቀን፦</b> ${formatEthiopianLong(e.startsAt)}`,
+    `<b>ቀን፦</b> ${eventDateLong(e)}`,
     `<b>ሰዓት፦</b> ${escapeHtml(eventTimeText(e))}`,
     `<b>ቦታ፦</b> ${escapeHtml(eventVenueText(e))}`,
   );
@@ -85,11 +84,11 @@ export function reminderLine(r: PlannedReminder): string {
   return `• ${REMINDER_OFFSET_LABELS[r.offsetDays]}፦ ${sendTimeText(r.at)}`;
 }
 
-/** One compact line for /my: "<b>ያሬዳዊ ዜማ</b> · ታኅሣሥ ፲፩ · ቀጣይ ማሳሰቢያ፦ ታኅሣሥ ፬" */
+/** One compact line for /my: "<b>ያሬዳዊ ዜማ</b> · ታኅሣሥ ፲፩ · ቀጣይ ማሳሰቢያ፦ ታኅሣሥ ፬" (several days: "ጥር ፲–፲፩") */
 export function programStatusLine(e: JubileeEvent, now: number): string {
   const [next] = reminderPlan(e, now);
   const when = next ? `ቀጣይ ማሳሰቢያ፦ ${formatEthiopianMonthDay(ethiopianDateAt(next.at))}` : "ማሳሰቢያ አይላክም";
-  return `<b>${escapeHtml(e.shortTitle)}</b> · ${formatEthiopianMonthDay(e.ec)} · ${when}`;
+  return `<b>${escapeHtml(e.shortTitle)}</b> · ${eventDateShort(e)} · ${when}`;
 }
 
 /** The next `count` reminder sends across these programs, earliest first: "• ያሬዳዊ ዜማ፦ እሑድ ኅዳር ፳፯ ከጠዋቱ 3:00" */

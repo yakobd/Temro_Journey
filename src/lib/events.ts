@@ -1,10 +1,18 @@
 /**
  * Jubilee events as plain objects, and the pure logic that works on them
- * (status, next stop, journey progress). Safe to import from client components:
- * no database or file access here.
+ * (status, next stop, stop numbers, journey progress). Safe to import from
+ * client components: no database or file access here.
  */
 
-import { ethiopianDateAt, type EthiopianDate } from "./ethiopian-date";
+import {
+  addisInstant,
+  ethiopianDateAt,
+  gregorianToJdn,
+  jdnToGregorian,
+  toAddis,
+  type EthiopianDate,
+  type GregorianDate,
+} from "./ethiopian-date";
 
 export interface Speaker {
   /** e.g. "ፕሮፌሰር" */
@@ -17,12 +25,20 @@ export interface Speaker {
 /** An event as the UI uses it. */
 export interface JubileeEvent {
   slug: string;
-  /** 1-based stop number on the route */
+  /**
+   * 1-based stop number: the place of this program in date order among the published
+   * programs (set by toJubileeEvents). Never read from the database's old "order" column.
+   */
   order: number;
   title: string;
   shortTitle: string;
-  /** Real start instant (ms since epoch). 09:30 Addis is a placeholder unless startTimeConfirmed. */
+  /**
+   * Real start instant (ms since epoch). 09:30 Addis is a placeholder unless startTimeConfirmed.
+   * The countdown and every reminder count to it, also for a program of several days.
+   */
   startsAt: number;
+  /** Last day (Addis, Gregorian) of a program that runs over several days; null for one day. */
+  endDate: GregorianDate | null;
   /** Ethiopian date of startsAt in Addis Ababa (derived) */
   ec: EthiopianDate;
   startTimeConfirmed: boolean;
@@ -43,10 +59,11 @@ export interface JubileeEvent {
  */
 export interface EventRecord {
   slug: string;
-  order: number;
   title: string;
   shortTitle: string;
   startsAt: Date | number;
+  /** A DATE column: midnight UTC of the last day's Gregorian date. Null for a one-day program. */
+  endDate: Date | null;
   startTimeConfirmed: boolean;
   timeLabel: string | null;
   venue: string | null;
@@ -61,18 +78,42 @@ export interface EventRecord {
 
 export type EventStatus = "past" | "live" | "next" | "upcoming";
 
-/** How long after its start an event counts as "live" (as in the prototype). */
+/** How long after its start a one-day event counts as "live" (as in the prototype). */
 export const LIVE_WINDOW_MS = 6 * 3_600_000;
 
-/** Convert a stored record to the UI shape. */
-export function toJubileeEvent(r: EventRecord): JubileeEvent {
+/** A DATE column value (midnight UTC) → its calendar date. */
+export function dateColumnToGregorian(d: Date): GregorianDate {
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+/** A calendar date → the value for a DATE column (midnight UTC). */
+export function gregorianToDateColumn(d: GregorianDate): Date {
+  return new Date(Date.UTC(d.year, d.month - 1, d.day));
+}
+
+/**
+ * The last day of a program as stored, or null when it is a one-day program. An end date on
+ * or before the start day (in Addis) also counts as one day.
+ */
+export function normaliseEndDate(startsAt: number, endDate: Date | GregorianDate | null): GregorianDate | null {
+  if (!endDate) return null;
+  const end = endDate instanceof Date ? dateColumnToGregorian(endDate) : endDate;
+  return gregorianToJdn(end) > gregorianToJdn(toAddis(startsAt)) ? end : null;
+}
+
+/**
+ * Convert one stored record to the UI shape. `order` (the stop number) depends on the other
+ * programs; toJubileeEvents sets it. Single events (the bot's messages) never show it.
+ */
+export function toJubileeEvent(r: EventRecord, order = 0): JubileeEvent {
   const startsAt = typeof r.startsAt === "number" ? r.startsAt : r.startsAt.getTime();
   return {
     slug: r.slug,
-    order: r.order,
+    order,
     title: r.title,
     shortTitle: r.shortTitle,
     startsAt,
+    endDate: normaliseEndDate(startsAt, r.endDate),
     ec: ethiopianDateAt(startsAt),
     startTimeConfirmed: r.startTimeConfirmed,
     timeLabel: r.timeLabel,
@@ -87,17 +128,53 @@ export function toJubileeEvent(r: EventRecord): JubileeEvent {
   };
 }
 
-/** Convert and sort by start time. */
+/** Date order: start time, then slug, so two programs at the same moment keep a stable order. */
+export function byDate<T extends { startsAt: number | Date; slug: string }>(a: T, b: T): number {
+  return Number(a.startsAt) - Number(b.startsAt) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+}
+
+/**
+ * The published programs, in date order, numbered 1, 2, 3… in that order. Pass only the
+ * published ones: a new or moved program then lands in its place, and a cancelled one leaves no gap.
+ */
 export function toJubileeEvents(records: readonly EventRecord[]): JubileeEvent[] {
-  return records.map(toJubileeEvent).sort((a, b) => a.startsAt - b.startsAt);
+  return [...records].sort(byDate).map((r, i) => toJubileeEvent(r, i + 1));
+}
+
+/**
+ * Stop numbers for a mixed list (the admin pages): the date order among the published
+ * programs, by id. Unpublished programs have none.
+ */
+export function stopNumbers<T extends { id: number; slug: string; startsAt: number | Date; published: boolean }>(
+  events: readonly T[],
+): Map<number, number> {
+  const published = events.filter((e) => e.published).sort(byDate);
+  return new Map(published.map((e, i) => [e.id, i + 1]));
 }
 
 // ---------------------------------------------------------------------------
 // Status
 
-/** An event is over once its live window has passed. */
+/** Whether a program runs over more than one day. */
+export function isMultiDay(e: Pick<JubileeEvent, "endDate">): boolean {
+  return e.endDate !== null;
+}
+
+/**
+ * When a program stops being live: the end of its last day in Addis for a program of several
+ * days, otherwise LIVE_WINDOW_MS after its start.
+ */
+export function eventEndsAt(e: Pick<JubileeEvent, "startsAt" | "endDate">): number {
+  if (!e.endDate) return e.startsAt + LIVE_WINDOW_MS;
+  return addisInstant(jdnToGregorian(gregorianToJdn(e.endDate) + 1));
+}
+
+/**
+ * An event is over once it is no longer live: from midnight after its last day, or (one day)
+ * once the live window has fully passed.
+ */
 function isOver(event: JubileeEvent, now: number): boolean {
-  return now > event.startsAt + LIVE_WINDOW_MS;
+  return event.endDate ? now >= eventEndsAt(event) : now > eventEndsAt(event);
 }
 
 /**
@@ -111,8 +188,8 @@ export function getNextEvent(now: number, events: readonly JubileeEvent[]): Jubi
 
 /**
  * Status of one event at `now`:
- * - past: its live window (6h from start) is over
- * - live: started, live window not over
+ * - past: no longer live (eventEndsAt)
+ * - live: started and not over: for a program of several days, all day on each of its days
  * - next: the first event not yet started (and nothing is live)
  * - upcoming: everything after that
  *

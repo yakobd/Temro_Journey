@@ -14,7 +14,7 @@ import {
   type Selection,
 } from "./picker";
 
-const EVENTS: PickerEvent[] = eventsFromJson().map((e, i) => ({ id: i + 1, shortTitle: e.shortTitle, startsAt: e.startsAt }));
+const EVENTS: PickerEvent[] = eventsFromJson().map((e, i) => ({ id: i + 1, shortTitle: e.shortTitle, startsAt: e.startsAt, endDate: e.endDate }));
 const NONE: Selection = { all: false, ids: new Set() };
 const sel = (...ids: number[]): Selection => ({ all: false, ids: new Set(ids) });
 
@@ -97,6 +97,11 @@ describe("paging", () => {
 
   it("labels a program with its Ethiopian date and short title", () => {
     expect(pickerButtonText(EVENTS[1], false)).toBe("ኅዳር ፳፯ · ጥናታዊ ጽሑፍ");
+  });
+
+  it("shows both days of a program of several days, compactly", () => {
+    const timket = EVENTS.find((e) => e.shortTitle === "ጥምቀት ዐውደ ርእይ")!;
+    expect(pickerButtonText(timket, true)).toBe("✓ ጥር ፲–፲፩ · ጥምቀት ዐውደ ርእይ");
   });
 });
 

@@ -2,14 +2,21 @@ import { describe, expect, it } from "vitest";
 import { EVENT_SEEDS } from "../events-json";
 import {
   MESSAGES,
+  creationChanges,
   datePreview,
   diffEvent,
+  emptyNewEventForm,
   formFromEvent,
   formWarnings,
   formatAuditValue,
+  isCreation,
+  rangePreview,
   readEventForm,
+  readNewEventForm,
+  slugError,
   timePreview,
   validateEventForm,
+  validateNewEventForm,
   type EventFormInput,
   type WarningContext,
 } from "./event-form";
@@ -21,8 +28,6 @@ const NOW = Date.UTC(2026, 11, 1);
 const ctx = (over: Partial<WarningContext> = {}): WarningContext => ({
   originalStartsAt: RESEARCH.startsAt.getTime(),
   remindersSent: 0,
-  previous: null,
-  next: null,
   now: NOW,
   ...over,
 });
@@ -144,11 +149,10 @@ describe("formWarnings", () => {
     expect(formWarnings(base(), ctx())).toEqual([]);
   });
 
-  it("warns, without blocking, when the date is not a Sunday", () => {
+  it("warns, without blocking, when the date is not a Sunday (most programs are, not all)", () => {
     const input = base({ date: "2026-12-07" });
     const [w] = formWarnings(input, ctx());
-    expect(w).toContain("ሰኞ");
-    expect(w).toContain("እሑድ");
+    expect(w).toBe("የመረጡት ቀን ሰኞ ነው እንጂ እሑድ አይደለም፤ ቀኑን ያረጋግጡ።");
     expect(validateEventForm(input).ok).toBe(true);
   });
 
@@ -159,18 +163,108 @@ describe("formWarnings", () => {
     expect(formWarnings(base({ time: "10:00" }), ctx({ remindersSent: 0 }))).toEqual([]);
   });
 
-  it("warns when the new date breaks the stop order or is in the past", () => {
-    const previous = { shortTitle: "ጉባኤ", startsAt: Date.UTC(2026, 10, 22) };
-    const next = { shortTitle: "ያሬዳዊ ዜማ", startsAt: ZEMA.startsAt.getTime() };
-    expect(formWarnings(base({ date: "2026-12-27" }), ctx({ next })).join()).toContain("ያሬዳዊ ዜማ");
-    expect(formWarnings(base({ date: "2026-11-15" }), ctx({ previous, now: Date.UTC(2026, 10, 1) })).join()).toContain("ጉባኤ");
+  it("warns when the new date is in the past", () => {
     expect(formWarnings(base({ date: "2026-11-29" }), ctx({ now: Date.UTC(2026, 11, 3) })).join()).toContain("አልፏል");
+  });
+
+  it("says nothing about the stop order: a moved program takes its place by date", () => {
+    expect(formWarnings(base({ date: "2027-02-28" }), ctx())).toEqual([]);
+    expect(formWarnings(base({ date: "2027-02-28" }), ctx({ originalStartsAt: null }))).toEqual([]);
   });
 
   it("points out spellings the committee does not use", () => {
     const w = formWarnings(base({ title: "የጥናታዊ ጽሑፍ መርኃግብር", venue: "እሁድ" }), ctx());
     expect(w).toContain("«መርኃግብር» ሳይሆን «መርሐግብር» ተብሎ ይጻፍ።");
     expect(w).toContain("«እሁድ» ሳይሆን «እሑድ» ተብሎ ይጻፍ።");
+  });
+});
+
+describe("programs of several days", () => {
+  it("stores the last day as a calendar date, and previews the whole program", () => {
+    const r = validateEventForm(base({ date: "2027-01-18", endDate: "2027-01-19" }));
+    expect(r.ok && r.data.endDate?.toISOString()).toBe("2027-01-19T00:00:00.000Z");
+    expect(rangePreview("2027-01-18", "2027-01-19")).toBe("ሰኞ ጥር ፲ እና ማክሰኞ ጥር ፲፩ ቀን ፳፻፲፱ ዓ.ም");
+  });
+
+  it("an empty last day, or the same day as the first, is a one-day program", () => {
+    const empty = validateEventForm(base({ endDate: "" }));
+    expect(empty.ok && empty.data.endDate).toBeNull();
+    const same = validateEventForm(base({ endDate: "2026-12-06" }));
+    expect(same.ok && same.data.endDate).toBeNull();
+  });
+
+  it("refuses a last day before the first, or more than two weeks on", () => {
+    const before = validateEventForm(base({ endDate: "2026-12-05" }));
+    expect(!before.ok && before.errors.endDate).toBe(MESSAGES.endBeforeStart);
+    const far = validateEventForm(base({ endDate: "2026-12-20" }));
+    expect(!far.ok && far.errors.endDate).toBe(MESSAGES.endTooFar);
+    expect(validateEventForm(base({ endDate: "2026-12-19" })).ok).toBe(true);
+    const bad = validateEventForm(base({ endDate: "2026-12-32" }));
+    expect(!bad.ok && bad.errors.endDate).toBe(MESSAGES.date);
+  });
+
+  it("round-trips the last day through the form", () => {
+    expect(formFromEvent({ ...RESEARCH, endDate: new Date(Date.UTC(2026, 11, 7)) }).endDate).toBe("2026-12-07");
+    expect(formFromEvent(RESEARCH).endDate).toBe("");
+  });
+});
+
+describe("new programs", () => {
+  const timket = (over: Record<string, string> = {}) => {
+    const fd = new FormData();
+    const values: Record<string, string> = {
+      slug: "timket-exhibition",
+      title: "የጥምቀት ዐውደ ርእይ",
+      shortTitle: "ጥምቀት ዐውደ ርእይ",
+      date: "2027-01-18",
+      endDate: "2027-01-19",
+      time: "09:30",
+      venue: "ጃንሆይ ሜዳ",
+      published: "on",
+      ...over,
+    };
+    for (const [k, v] of Object.entries(values)) fd.set(k, v);
+    return readNewEventForm((n) => fd.get(n));
+  };
+
+  it("accepts the Timket exhibition", () => {
+    const r = validateNewEventForm(timket());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.slug).toBe("timket-exhibition");
+    expect(r.data).toMatchObject({ venue: "ጃንሆይ ሜዳ", startTimeConfirmed: false, timeLabel: null, published: true });
+    expect(r.data.startsAt.toISOString()).toBe("2027-01-18T06:30:00.000Z");
+    expect(r.data.endDate?.toISOString()).toBe("2027-01-19T00:00:00.000Z");
+  });
+
+  it("slugs: Latin lowercase letters, digits and single hyphens (capitals are lowered)", () => {
+    expect(timket({ slug: " Timket-Exhibition " }).slug).toBe("timket-exhibition");
+    for (const ok of ["abc", "research-paper-4", "a1-b2"]) expect(slugError(ok)).toBeNull();
+    for (const bad of ["ab", "ጥምቀት", "timket exhibition", "timket_exhibition", "-timket", "timket-", "a--b", "x".repeat(51)]) {
+      expect(slugError(bad)).toBe(MESSAGES.slugFormat);
+    }
+    expect(slugError("")).toBe(MESSAGES.required);
+    expect(slugError("new")).toBe(MESSAGES.slugTaken);
+  });
+
+  it("reports the slug together with the other fields' errors", () => {
+    const r = validateNewEventForm(timket({ slug: "ጥምቀት", title: "" }));
+    expect(!r.ok && r.errors).toEqual({ slug: MESSAGES.slugFormat, title: MESSAGES.required });
+  });
+
+  it("starts blank and published, at the 09:30 placeholder", () => {
+    expect(emptyNewEventForm()).toMatchObject({ slug: "", date: "", endDate: "", time: "09:30", published: true, startTimeConfirmed: false });
+  });
+
+  it("the audit entry that creates a program has its slug and every field it was created with", () => {
+    const r = validateNewEventForm(timket());
+    if (!r.ok) throw new Error("invalid");
+    const changes = creationChanges(r.slug, r.data);
+    expect(changes[0]).toEqual({ field: "slug", old: null, new: "timket-exhibition" });
+    expect(changes).toContainEqual({ field: "endDate", old: null, new: "2027-01-19" });
+    expect(changes).toContainEqual({ field: "venue", old: null, new: "ጃንሆይ ሜዳ" });
+    expect(isCreation(changes)).toBe(true);
+    expect(isCreation(diffEvent(RESEARCH, { ...RESEARCH, venue: "ሌላ" }))).toBe(false);
   });
 });
 
@@ -192,6 +286,12 @@ describe("audit diff", () => {
     ]);
   });
 
+  it("records the last day of a program as a calendar date", () => {
+    expect(diffEvent(RESEARCH, { ...RESEARCH, endDate: new Date(Date.UTC(2026, 11, 7)) })).toEqual([
+      { field: "endDate", old: null, new: "2026-12-07" },
+    ]);
+  });
+
   it("records booleans and clearing a field", () => {
     expect(diffEvent(RESEARCH, { ...RESEARCH, published: false, venue: null })).toEqual([
       { field: "venue", old: "ተምሮ ማስተማር ሰ/ት/ቤት አዳራሽ", new: null },
@@ -204,5 +304,6 @@ describe("audit diff", () => {
     expect(formatAuditValue("published", false)).toBe("አይ");
     expect(formatAuditValue("venue", null)).toBe("(ባዶ)");
     expect(formatAuditValue("parts", ["ሀ", "ለ"])).toBe("ሀ · ለ");
+    expect(formatAuditValue("endDate", "2027-01-19")).toBe("ማክሰኞ ጥር ፲፩ ቀን ፳፻፲፱ ዓ.ም");
   });
 });

@@ -5,12 +5,15 @@ import "server-only";
 import { io } from "next/cache";
 import type { Event } from "../../generated/prisma/client";
 import { getPrisma } from "../db";
+import { stopNumbers } from "../events";
 import { REMINDER_OFFSETS_DAYS, reminderSchedule, type ReminderOffsetDays } from "../reminders";
 import type { AuditChange } from "./event-form";
 
-/** Every program, published or not, by stop number. */
-export async function allEvents(): Promise<Event[]> {
-  return getPrisma().event.findMany({ orderBy: [{ order: "asc" }, { startsAt: "asc" }] });
+/** Every program, published or not, in date order, with its stop number (published ones only). */
+export async function allEvents(): Promise<{ event: Event; stop: number | null }[]> {
+  const events = await getPrisma().event.findMany({ orderBy: [{ startsAt: "asc" }, { slug: "asc" }] });
+  const stops = stopNumbers(events);
+  return events.map((event) => ({ event, stop: stops.get(event.id) ?? null }));
 }
 
 export interface AuditEntry {
@@ -22,9 +25,9 @@ export interface AuditEntry {
 
 export interface EventForEdit {
   event: Event;
+  /** Its stop number on the map (date order among the published programs); null if not published */
+  stop: number | null;
   remindersSent: number;
-  previous: { shortTitle: string; startsAt: number } | null;
-  next: { shortTitle: string; startsAt: number } | null;
   audits: AuditEntry[];
   /** When this was read (for the form's "date has passed" warning) */
   now: number;
@@ -32,24 +35,27 @@ export interface EventForEdit {
 
 export const AUDIT_ENTRIES_SHOWN = 10;
 
+/** What the new-program form needs: the request time, for its "date is past" warning. */
+export async function newEventContext(): Promise<{ now: number }> {
+  await io();
+  return { now: Date.now() };
+}
+
 export async function eventForEdit(slug: string): Promise<EventForEdit | null> {
   const db = getPrisma();
   const event = await db.event.findUnique({ where: { slug } });
   if (!event) return null;
-  const [remindersSent, previous, next, audits] = await Promise.all([
+  const [remindersSent, all, audits] = await Promise.all([
     db.reminderLog.count({ where: { eventId: event.id } }),
-    db.event.findFirst({ where: { order: { lt: event.order } }, orderBy: { order: "desc" } }),
-    db.event.findFirst({ where: { order: { gt: event.order } }, orderBy: { order: "asc" } }),
+    db.event.findMany({ select: { id: true, slug: true, startsAt: true, published: true } }),
     db.adminAudit.findMany({ where: { eventId: event.id }, orderBy: { createdAt: "desc" }, take: AUDIT_ENTRIES_SHOWN }),
   ]);
   await io();
-  const neighbour = (e: Event | null) => (e ? { shortTitle: e.shortTitle, startsAt: e.startsAt.getTime() } : null);
   return {
     event,
+    stop: stopNumbers(all).get(event.id) ?? null,
     now: Date.now(),
     remindersSent,
-    previous: neighbour(previous),
-    next: neighbour(next),
     audits: audits.map((a) => ({
       id: a.id,
       adminName: a.adminName,
@@ -61,9 +67,11 @@ export async function eventForEdit(slug: string): Promise<EventForEdit | null> {
 
 export interface ProgramStats {
   slug: string;
-  order: number;
+  /** Stop number (date order among the published programs); null if not published */
+  stop: number | null;
   shortTitle: string;
   startsAt: number;
+  endDate: Date | null;
   published: boolean;
   /** Active subscribers who chose this program by itself */
   chosen: number;
@@ -86,7 +94,7 @@ export async function stats(at?: number): Promise<Stats> {
   const now = at ?? Date.now();
   const db = getPrisma();
   const [events, activeSubscribers, allSubscribers, stoppedSubscribers, chosen, sent] = await Promise.all([
-    db.event.findMany({ orderBy: [{ order: "asc" }, { startsAt: "asc" }] }),
+    db.event.findMany({ orderBy: [{ startsAt: "asc" }, { slug: "asc" }] }),
     db.subscriber.count({ where: { active: true } }),
     db.subscriber.count({ where: { active: true, subscribedAll: true } }),
     db.subscriber.count({ where: { active: false } }),
@@ -103,14 +111,16 @@ export async function stats(at?: number): Promise<Stats> {
   const countFor = (rows: { eventId: number; _count: { _all: number } }[], id: number) =>
     rows.find((r) => r.eventId === id)?._count._all ?? 0;
 
+  const stops = stopNumbers(events);
   const programs = events.map((e) => {
     const perOffset = Object.fromEntries(REMINDER_OFFSETS_DAYS.map((o) => [o, 0])) as Record<ReminderOffsetDays, number>;
     for (const row of sent) if (row.eventId === e.id) perOffset[row.offsetDays as ReminderOffsetDays] = row._count._all;
     return {
       slug: e.slug,
-      order: e.order,
+      stop: stops.get(e.id) ?? null,
       shortTitle: e.shortTitle,
       startsAt: e.startsAt.getTime(),
+      endDate: e.endDate,
       published: e.published,
       chosen: countFor(chosen, e.id),
       reach: e.published ? allSubscribers + countFor(chosenOutsideAll, e.id) : 0,

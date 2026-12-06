@@ -1,5 +1,5 @@
 import type { AuditEntry } from "@/lib/admin/data";
-import { FIELD_LABELS, formatAuditValue } from "@/lib/admin/event-form";
+import { FIELD_LABELS, formatAuditValue, isCreation } from "@/lib/admin/event-form";
 import { ethiopianTimeLabel, formatEthiopianWeekdayMonthDay, toAddis } from "@/lib/ethiopian-date";
 import styles from "./admin.module.css";
 
@@ -17,6 +17,7 @@ export function AuditLog({ entries }: { entries: AuditEntry[] }) {
         <li key={entry.id}>
           <div className={styles.auditWho}>
             {entry.adminName} · {when(entry.createdAt)}
+            {isCreation(entry.changes) && " · መርሐግብሩን ጨመረ"}
           </div>
           <ul className={styles.auditChanges}>
             {entry.changes.map((c) => (

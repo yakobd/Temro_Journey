@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { ReactNode, Ref } from "react";
-import { daysUntil, formatEthiopianMonthDay, formatGregorianShort } from "@/lib/ethiopian-date";
+import { daysUntil } from "@/lib/ethiopian-date";
+import { eventDateGregorian, eventDateShort } from "@/lib/event-display";
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { BellIcon, ListIcon } from "./icons";
@@ -65,7 +66,7 @@ export function BottomSheet({ events, statuses, now, listOpen, onToggleList, onS
           <span>
             {daysToFinale === null ? null : daysToFinale > 0 ? (
               <>
-                መድረሻ፦ <b>{formatEthiopianMonthDay(finale.ec)}</b> · በ{daysToFinale} ቀን
+                መድረሻ፦ <b>{eventDateShort(finale)}</b> · በ{daysToFinale} ቀን
               </>
             ) : (
               "መድረሻው ደርሰናል"
@@ -96,7 +97,7 @@ export function BottomSheet({ events, statuses, now, listOpen, onToggleList, onS
                 <span className={styles.tt}>{e.title}</span>
                 <br />
                 <span className={styles.dd}>
-                  {formatEthiopianMonthDay(e.ec)} · {formatGregorianShort(e.startsAt)}
+                  {eventDateShort(e)} · {eventDateGregorian(e)}
                 </span>
               </span>
               <span className={styles.st}>{listStatusText(status)}</span>

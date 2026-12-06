@@ -3,13 +3,16 @@
  * (`prisma db seed`).
  *
  * Idempotent: events are upserted by slug. On an existing event only the
- * fields events.json owns are rewritten (see seedUpdateData); `published`,
- * timestamps, and optional details that events.json leaves empty keep
- * whatever was set in the database.
+ * fields events.json owns are rewritten (see seedUpdateData); timestamps, and
+ * optional details that events.json leaves empty, keep whatever was set in the
+ * database. `published` follows events.json where the file states it (a
+ * cancelled program has "published": false), and new events default to published.
+ *
+ * Never run it in production: there the admin page owns the schedule (DEPLOY.md).
  */
 
 import { createPrismaClient } from "../src/lib/db";
-import { EVENT_SEEDS, seedUpdateData } from "../src/lib/events-json";
+import { EVENT_SEEDS, seedCreateData, seedUpdateData } from "../src/lib/events-json";
 
 async function main() {
   const prisma = createPrismaClient();
@@ -22,7 +25,7 @@ async function main() {
       EVENT_SEEDS.map((seed) =>
         prisma.event.upsert({
           where: { slug: seed.slug },
-          create: seed,
+          create: seedCreateData(seed),
           update: seedUpdateData(seed),
         }),
       ),

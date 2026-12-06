@@ -181,6 +181,32 @@ describe("who is eligible", () => {
     expect(run(addis(12, 6, 9, 0), { subscribers, subscriptions }).due).toEqual([]);
   });
 
+  it("a program added later reaches everyone on 'all programs', with no new subscription", () => {
+    // The committee adds the Timket exhibition (Monday 2027-01-18) on Dec 6, long after these people chose "all".
+    const TIMKET: DueEvent = { id: 15, startsAt: addis(1, 18, 9, 30, 2027), published: true };
+    const subscribers = [sub(1, { subscribedAll: true, subscribedAllAt: EARLY }), sub(2)];
+    const subscriptions = [subscription(2, ZEMA.id)];
+    const on = (month: number, day: number, hour: number, year = 2027) =>
+      summary(run(addis(month, day, hour, 0, year), { events: [ZEMA, TIMKET], subscribers, subscriptions }).due);
+    expect(on(1, 4, 9)).toEqual(["1/15/14"]);
+    expect(on(1, 11, 9)).toEqual(["1/15/7"]);
+    expect(on(1, 15, 9)).toEqual(["1/15/3"]);
+    expect(on(1, 17, 18)).toEqual(["1/15/1"]);
+  });
+
+  it("a program of two days: every reminder counts to the first day, none on the second", () => {
+    const TIMKET: DueEvent = { id: 15, startsAt: addis(1, 18, 9, 30, 2027), published: true };
+    const subscriptions = [subscription(1, TIMKET.id)];
+    const at = (day: number, hour: number) => summary(run(addis(1, day, hour, 0, 2027), { events: [TIMKET], subscriptions }).due);
+    expect(at(17, 18)).toEqual(["1/15/1"]);
+    expect(at(18, 18)).toEqual([]);
+  });
+
+  it("subscribed to one program that is then unpublished: no message, the reminders just stop", () => {
+    const hidden = { ...ZEMA, published: false };
+    expect(run(addis(12, 13, 9, 0), { events: [hidden] })).toEqual({ due: [], missed: [] });
+  });
+
   it("unpublished event: nothing is sent, even under subscribedAll", () => {
     const hidden = { ...ZEMA, published: false };
     const subscribers = [sub(1, { subscribedAll: true, subscribedAllAt: EARLY })];
