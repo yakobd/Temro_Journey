@@ -4,13 +4,14 @@ import { canOpen, ROLE_LABELS, type AdminPage } from "@/lib/admin/permissions";
 import { logout } from "./actions";
 import styles from "./admin.module.css";
 
-export type AdminSection = "events" | "months" | "subscribers" | "messages" | "admins" | "stats";
+export type AdminSection = "events" | "months" | "subscribers" | "messages" | "inbox" | "admins" | "stats";
 
 const LINKS: { section: AdminSection; href: AdminPage; label: string }[] = [
   { section: "events", href: "/admin", label: "መርሐግብሮች" },
   { section: "months", href: "/admin/months", label: "ወራት" },
   { section: "subscribers", href: "/admin/subscribers", label: "ተመዝጋቢዎች" },
   { section: "messages", href: "/admin/messages", label: "መልእክቶች" },
+  { section: "inbox", href: "/admin/inbox", label: "ገቢ መልእክቶች" },
   { section: "admins", href: "/admin/admins", label: "አስተዳዳሪዎች" },
   { section: "stats", href: "/admin/stats", label: "ቁጥሮች" },
 ];

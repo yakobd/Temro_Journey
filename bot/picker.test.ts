@@ -26,6 +26,8 @@ describe("callback data", () => {
       { type: "noop" },
       { type: "page", page: 2 },
       { type: "toggle", eventId: 14, page: 2 },
+      { type: "rsvp", eventId: 7 },
+      { type: "remind", eventId: 123456789 },
     ];
     for (const cb of callbacks) {
       const data = encodeCallback(cb);
@@ -35,7 +37,7 @@ describe("callback data", () => {
   });
 
   it("rejects unknown data", () => {
-    for (const data of ["", "tg:", "tg:x:1", "pg:-1", "pg:1000", "delete", "tg:1:2:3"]) {
+    for (const data of ["", "tg:", "tg:x:1", "pg:-1", "pg:1000", "delete", "tg:1:2:3", "rv:", "rv:x", "sb:1:2", "rv:1234567890", "xx:5"]) {
       expect(parseCallback(data)).toBeNull();
     }
   });

@@ -49,12 +49,21 @@ export async function loadJourney(): Promise<Journey> {
   try {
     const db = getPrisma();
     const [rows, themeRows] = await Promise.all([
-      db.event.findMany({ where: { published: true }, orderBy: { startsAt: "asc" } }),
+      db.event.findMany({
+        where: { published: true },
+        orderBy: { startsAt: "asc" },
+        include: {
+          photos: { orderBy: [{ position: "asc" }, { id: "asc" }], select: { path: true, thumbPath: true, width: true, height: true, caption: true } },
+          _count: { select: { rsvps: true } },
+        },
+      }),
       db.monthTheme.findMany(),
     ]);
     if (rows.length > 0) {
       const themes: MonthThemes = Object.fromEntries(themeRows.map((t) => [t.month, { name: t.name, purpose: t.purpose }]));
-      return { events: toJubileeEvents(rows), themes, source: "database" };
+      // The "እገኛለሁ" count is public only where the committee chose to show it.
+      const records = rows.map(({ _count, ...row }) => ({ ...row, rsvpCount: row.showRsvpCount ? _count.rsvps : null }));
+      return { events: toJubileeEvents(records), themes, source: "database" };
     }
     console.warn("[events] No published events in the database (not seeded yet?); using reference/events.json.");
   } catch (err) {

@@ -49,10 +49,18 @@ model Event {
   /// Internal note for the committee; never shown on the site
   note               String?
   published          Boolean   @default(true)
+  /// Livestream address (https: YouTube, Facebook or t.me), shown during the program as "በቀጥታ ይከታተሉ"
+  liveUrl            String?
+  /// Recording address (same rules), shown once the program has started as "ቪዲዮውን ይመልከቱ"
+  recordingUrl       String?
+  /// Show "N ሰዎች እንደሚገኙ ገልጸዋል" on the program page (off by default)
+  showRsvpCount      Boolean   @default(false)
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
 
   subscriptions Subscription[]
+  rsvps         Rsvp[]
+  photos        GalleryPhoto[]
   reminderLogs  ReminderLog[]
   audits        AdminAudit[]
   /// Messages sent to this program's subscribers
@@ -85,10 +93,26 @@ model Subscriber {
   reminderLogs  ReminderLog[]
   deliveries    BroadcastDelivery[]
   broadcasts    Broadcast[]
+  rsvps         Rsvp[]
+  inboxMessages InboxMessage[]
 }
 
 /// A subscriber's reminder request for one program.
 model Subscription {
+  subscriberId Int
+  eventId      Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  subscriber Subscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([subscriberId, eventId])
+  @@index([eventId])
+}
+
+/// "እገኛለሁ" (I'll come): a subscriber says they will attend a program. Only through Telegram,
+/// so each person counts once. Deleted by /forget with the subscriber.
+model Rsvp {
   subscriberId Int
   eventId      Int
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
@@ -147,14 +171,15 @@ model MonthTheme {
 }
 
 /// One admin action: who, when, and each changed field. It is about a program (eventId), a
-/// month theme (month), or something else (subject: "admins", "messages"). Exactly one of the
+/// month theme (month), or something else (subject: "admins", "messages", "settings"). Exactly one of the
 /// three is set (CHECK constraint in the migrations).
 model AdminAudit {
   id             Int      @id @default(autoincrement())
   eventId        Int?
   /// The month theme edited (1–13), for entries that are not about a program
   month          Int?
-  /// "admins" (admins added, changed or removed) or "messages" (messages queued or cancelled)
+  /// "admins" (admins added, changed or removed), "messages" (messages queued or cancelled,
+  /// inbox replies) or "settings" (the owners' settings)
   subject        String?
   telegramUserId BigInt
   /// The admin's name at the time (Telegram first name, plus @username if any)
@@ -250,4 +275,93 @@ model BroadcastDelivery {
   @@unique([broadcastId, subscriberId])
   @@index([broadcastId, status])
   @@index([subscriberId])
+}
+
+/// A photo in a program's gallery (uploaded on the admin page once the program has started).
+/// The files live in UPLOAD_DIR/gallery/<slug>/ and Nginx serves them at /uploads/gallery/.
+model GalleryPhoto {
+  id             Int      @id @default(autoincrement())
+  eventId        Int
+  /// e.g. /uploads/gallery/yaredawi-zema/k3j9x2a1b2c3.webp: WebP, at most 1600 px on its longer side
+  path           String
+  /// The thumbnail beside it (…-t.webp), at most 400 px
+  thumbPath      String
+  width          Int
+  height         Int
+  caption        String?
+  /// Order in the gallery: 0, 1, 2… (lowest first)
+  position       Int
+  uploadedByName String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, position])
+}
+
+/// Page views per day (Addis date) and page: "/" or "/events/<slug>". No cookies, no personal data.
+model DailyPageView {
+  day   DateTime @db.Date
+  path  String
+  views Int      @default(0)
+
+  @@id([day, path])
+}
+
+/// Totals per day (Addis date). uniques: approximate daily unique visitors, counted from a hash of
+/// IP + user agent + a salt that changes daily and is never stored; only this count is kept.
+model DailyVisit {
+  day           DateTime @id @db.Date
+  views         Int      @default(0)
+  uniques       Int      @default(0)
+  /// Views from inside Telegram (the Mini App or Telegram's own browser); the rest are browsers
+  telegramViews Int      @default(0)
+}
+
+/// Settings the owners change on the dashboard. One row (id 1).
+model AppSetting {
+  id            Int      @id @default(1)
+  /// "ከተመዝጋቢዎች መልእክት ተቀበል": save ordinary text sent to the bot for the committee (off by default)
+  inboxEnabled  Boolean  @default(false)
+  updatedByName String?
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// Text a subscriber sent to the bot while the inbox was on. Deleted after 90 days and by /forget.
+model InboxMessage {
+  id                Int       @id @default(autoincrement())
+  subscriberId      Int
+  /// As sent (at most 4000 characters); escaped wherever it is shown
+  text              String
+  /// The message in the subscriber's chat, so a reply can quote it
+  telegramMessageId Int
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  doneAt            DateTime? @db.Timestamptz(3)
+  doneByName        String?
+
+  subscriber Subscriber   @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  replies    InboxReply[]
+
+  @@index([createdAt])
+  @@index([subscriberId, createdAt])
+}
+
+/// A committee reply to an inbox message. The web app queues it; the bot sends it (quiet hours apply).
+model InboxReply {
+  id              Int       @id @default(autoincrement())
+  messageId       Int
+  /// Plain text (at most 1000 characters); escaped when sent
+  text            String
+  /// "queued" → "sending" (claimed) → "sent" | "failed" | "blocked"; back to "queued" on a temporary error
+  status          String    @default("queued")
+  createdByUserId BigInt
+  createdByName   String
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  sentAt          DateTime? @db.Timestamptz(3)
+
+  message InboxMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([messageId])
 }

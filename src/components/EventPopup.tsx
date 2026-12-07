@@ -5,7 +5,10 @@ import { eventDateGregorian, eventDateLong, eventTimeText, eventVenueText } from
 import type { EventStatus, JubileeEvent } from "@/lib/events";
 import { gz } from "@/lib/geez";
 import { eventPath } from "@/lib/links";
+import { MEDIA_LINK_LABELS, mediaLinkAt } from "@/lib/media-links";
+import { openTelegramLink } from "@/lib/telegram-webapp";
 import { Countdown } from "./Countdown";
+import { PhotoStrip } from "./Gallery";
 import { CalendarIcon, ClockIcon, PlaceIcon } from "./icons";
 import shared from "./shared.module.css";
 import styles from "./EventPopup.module.css";
@@ -35,6 +38,7 @@ function StatusChip({ status, daysLeft }: { status: EventStatus; daysLeft: numbe
 /** Details for one stop, opened from a pin or the program list. */
 export function EventPopup({ event: e, total, status, now, onClose, onRemind }: Props) {
   const ahead = status === "next" || status === "upcoming";
+  const media = mediaLinkAt(e, now);
 
   return (
     <aside className={styles.pop} aria-label={e.title}>
@@ -124,7 +128,30 @@ export function EventPopup({ event: e, total, status, now, onClose, onRemind }: 
             </button>
           </>
         )}
+        {media && (
+          <a
+            className={`${styles.media} ${media.kind === "live" ? styles.mediaLive : ""}`}
+            href={media.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(ev) => {
+              if (media.url.startsWith("https://t.me/") && openTelegramLink(media.url)) ev.preventDefault();
+            }}
+          >
+            {MEDIA_LINK_LABELS[media.kind]}
+          </a>
+        )}
         {status === "past" && <p className={shared.note}>ይህ መርሐግብር ተጠናቋል።</p>}
+        {status === "past" && e.photos.length > 0 && (
+          <div className={styles.photos}>
+            <PhotoStrip photos={e.photos} title={e.shortTitle} />
+            {e.photoCount > e.photos.length && (
+              <Link href={`${eventPath(e.slug)}#photos`} className={styles.allPhotos}>
+                ሁሉንም ፎቶዎች ይመልከቱ ({e.photoCount})
+              </Link>
+            )}
+          </div>
+        )}
 
         <Link href={eventPath(e.slug)} className={styles.details}>
           ዝርዝር

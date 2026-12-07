@@ -12,14 +12,16 @@ import { isAdminUser } from "../admin-ids";
 export type Permission =
   /** See the program list (every admin) */
   | "viewPrograms"
-  /** Edit and add programs and month themes, upload speaker photos */
+  /** Edit and add programs and month themes, upload speaker photos and gallery photos */
   | "editPrograms"
   /** The subscriber list (every admin; no export) */
   | "viewSubscribers"
   /** Subscribers' Telegram ids (owners only) */
   | "seeTelegramIds"
-  /** Write, send and cancel messages to subscribers */
+  /** Write, send and cancel messages to subscribers; read and answer the inbox */
   | "sendMessages"
+  /** The owners' settings, e.g. whether the bot keeps messages for the committee (owners only) */
+  | "manageSettings"
   /** Add, change and remove admins (owners only) */
   | "manageAdmins"
   /** The numbers page (every admin; counts only) */
@@ -47,6 +49,7 @@ export function can(role: AdminRole | null, permission: Permission): boolean {
       return role.canSendMessages;
     case "seeTelegramIds":
     case "manageAdmins":
+    case "manageSettings":
       return false;
   }
 }
@@ -79,6 +82,7 @@ export const PAGE_PERMISSIONS = {
   "/admin/subscribers/[id]": "viewSubscribers",
   "/admin/messages": "sendMessages",
   "/admin/messages/new": "sendMessages",
+  "/admin/inbox": "sendMessages",
   "/admin/admins": "manageAdmins",
 } as const satisfies Record<string, Permission>;
 
@@ -90,8 +94,15 @@ export const ACTION_PERMISSIONS = {
   createEvent: "editPrograms",
   saveMonthTheme: "editPrograms",
   uploadPhoto: "editPrograms",
+  uploadGalleryPhoto: "editPrograms",
+  saveGalleryCaption: "editPrograms",
+  moveGalleryPhoto: "editPrograms",
+  deleteGalleryPhoto: "editPrograms",
   queueBroadcast: "sendMessages",
   cancelBroadcast: "sendMessages",
+  replyToInbox: "sendMessages",
+  setInboxDone: "sendMessages",
+  setInboxEnabled: "manageSettings",
   addAdmin: "manageAdmins",
   saveAdminPermissions: "manageAdmins",
   removeAdmin: "manageAdmins",

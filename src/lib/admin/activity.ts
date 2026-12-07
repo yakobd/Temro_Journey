@@ -1,21 +1,26 @@
 /**
  * Audit entries that are not about a program or a month: admins added, changed or removed
- * (subject "admins") and messages queued or cancelled (subject "messages"). Stored in
- * AdminAudit.changes as one Activity; shown as one Amharic line. Pure.
+ * (subject "admins"), messages queued or cancelled and inbox replies (subject "messages"), and
+ * the owners' settings (subject "settings"). Stored in AdminAudit.changes as one Activity; shown
+ * as one Amharic line. Never a subscriber's name or words: /forget must leave no trace of them.
+ * Pure.
  */
 
 import { FLAG_LABELS, type AdminFlags } from "./permissions";
 
-export type ActivitySubject = "admins" | "messages";
+export type ActivitySubject = "admins" | "messages" | "settings";
 
 export type Activity =
   | { kind: "adminAdded"; who: string; flags: AdminFlags }
   | { kind: "adminRemoved"; who: string }
   | { kind: "adminPermissions"; who: string; changes: { flag: keyof AdminFlags; old: boolean; new: boolean }[] }
   | { kind: "broadcastQueued"; id: number; audience: string; count: number }
-  | { kind: "broadcastCancelled"; id: number; audience: string };
+  | { kind: "broadcastCancelled"; id: number; audience: string }
+  | { kind: "inboxReplied"; messageId: number }
+  | { kind: "inboxSetting"; enabled: boolean };
 
 export function activitySubject(a: Activity): ActivitySubject {
+  if (a.kind === "inboxSetting") return "settings";
   return a.kind.startsWith("admin") ? "admins" : "messages";
 }
 
@@ -44,6 +49,10 @@ export function activityText(a: Activity): string {
       return `መልእክት #${a.id} ላከ፦ ${a.audience} · ${a.count} ሰዎች`;
     case "broadcastCancelled":
       return `መልእክት #${a.id} ሰረዘ፦ ${a.audience}`;
+    case "inboxReplied":
+      return `ለገቢ መልእክት #${a.messageId} መልስ ላከ`;
+    case "inboxSetting":
+      return a.enabled ? "ከተመዝጋቢዎች መልእክት መቀበልን አበራ" : "ከተመዝጋቢዎች መልእክት መቀበልን አጠፋ";
   }
 }
 
@@ -51,7 +60,7 @@ export function activityText(a: Activity): string {
 export function parseActivity(value: unknown): Activity | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const kind = (value as { kind?: unknown }).kind;
-  const known = ["adminAdded", "adminRemoved", "adminPermissions", "broadcastQueued", "broadcastCancelled"];
+  const known = ["adminAdded", "adminRemoved", "adminPermissions", "broadcastQueued", "broadcastCancelled", "inboxReplied", "inboxSetting"];
   return typeof kind === "string" && known.includes(kind) ? (value as Activity) : null;
 }
 

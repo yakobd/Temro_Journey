@@ -85,6 +85,22 @@ describe("what changed", () => {
     expect(changeNotice(hidden, { ...hidden, venue: "አዳራሹ" }, NOW)).toBeNull();
   });
 
+  it("a live link added: offered before and during the program, until it ends", () => {
+    const live = "https://www.youtube.com/live/abc";
+    const n = changeNotice(ZEMA, { ...ZEMA, liveUrl: live }, NOW)!;
+    expect(n.kinds).toEqual(["liveAdded"]);
+    expect(n.text).toContain(`በቀጥታ ይከታተሉ፦ ${live}`);
+    expect(n.button).toBe("event");
+    expectHouseStyle(n.text.replace(live, ""));
+    const during = addisInstant({ year: 2026, month: 12, day: 20 }, 10, 0);
+    expect(changeNotice(ZEMA, { ...ZEMA, liveUrl: live, venue: "አዳራሹ" }, during)!.kinds).toEqual(["liveAdded"]);
+    expect(changeKinds({ ...ZEMA, liveUrl: live }, { ...ZEMA, liveUrl: "https://youtu.be/other" })).toEqual(["liveChanged"]);
+    expect(changeKinds({ ...ZEMA, liveUrl: live }, { ...ZEMA, liveUrl: null })).toEqual([]);
+    expect(changeKinds(ZEMA, { ...ZEMA, recordingUrl: "https://youtu.be/rec" })).toEqual([]);
+    const after = addisInstant({ year: 2026, month: 12, day: 21 }, 9, 0);
+    expect(changeNotice(ZEMA, { ...ZEMA, liveUrl: live }, after)).toBeNull();
+  });
+
   it("a program that is over: no notice", () => {
     const later = addisInstant({ year: 2026, month: 12, day: 21 }, 9, 0);
     expect(changeNotice(ZEMA, { ...ZEMA, venue: "አዳራሹ" }, later)).toBeNull();

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { getStatus, type JubileeEvent } from "@/lib/events";
 import { eventPath } from "@/lib/links";
-import { botStartLink, eventStartPayload } from "@/lib/start-payload";
+import { MEDIA_LINK_LABELS, mediaLinkAt } from "@/lib/media-links";
+import { rsvpCountText } from "@/lib/rsvp-text";
+import { botStartLink, eventStartPayload, rsvpStartPayload } from "@/lib/start-payload";
 import { openTelegramLink, telegramWebApp } from "@/lib/telegram-webapp";
 import { useNow } from "@/lib/use-now";
 import { Countdown } from "./Countdown";
@@ -19,7 +21,9 @@ interface Props {
 
 /**
  * The live part of a program page: the countdown to its (first) day, or "ዛሬ እየተካሄደ ነው" /
- * "✓ ተጠናቋል"; the button that opens the bot to subscribe to this program; and sharing.
+ * "✓ ተጠናቋል"; the livestream ("በቀጥታ ይከታተሉ") or recording ("ቪዲዮውን ይመልከቱ") when there is one;
+ * the buttons that open the bot to subscribe to this program and to say "እገኛለሁ"; sharing; and,
+ * when the committee chose to show it, how many said they will come.
  */
 export function EventActions({ event }: Props) {
   const now = useNow();
@@ -27,6 +31,10 @@ export function EventActions({ event }: Props) {
   const status = now === null ? null : getStatus(event, now, [event]);
   const payload = eventStartPayload(event.slug);
   const remindLink = payload ? botStartLink(BOT_USERNAME, payload) : null;
+  const rsvpPayload = rsvpStartPayload(event.slug);
+  const rsvpLink = rsvpPayload ? botStartLink(BOT_USERNAME, rsvpPayload) : null;
+  const media = now === null ? null : mediaLinkAt(event, now);
+  const count = rsvpCountText(event.rsvpCount);
 
   return (
     <section className={styles.card} aria-label="የመርሐግብሩ ሁኔታ">
@@ -41,7 +49,36 @@ export function EventActions({ event }: Props) {
         </>
       )}
 
+      {media && (
+        <a
+          className={`${styles.media} ${media.kind === "live" ? styles.mediaLive : ""}`}
+          href={media.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            // A t.me link inside the Mini App opens in Telegram itself.
+            if (media.url.startsWith("https://t.me/") && openTelegramLink(media.url)) e.preventDefault();
+          }}
+        >
+          {media.kind === "live" ? <span className={styles.dot} aria-hidden /> : <PlayIcon />}
+          {MEDIA_LINK_LABELS[media.kind]}
+        </a>
+      )}
+
       <div className={styles.buttons}>
+        {status !== "past" && rsvpLink && (
+          <a
+            className={styles.rsvp}
+            href={rsvpLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (openTelegramLink(rsvpLink)) e.preventDefault();
+            }}
+          >
+            🙋 እገኛለሁ
+          </a>
+        )}
         {status !== "past" &&
           (remindLink ? (
             <a
@@ -65,7 +102,17 @@ export function EventActions({ event }: Props) {
           ))}
         <ShareButton slug={event.slug} title={event.title} />
       </div>
+      {status !== "past" && rsvpLink && <p className={styles.hint}>«እገኛለሁ» በቴሌግራም ይመዘገባል፤ እያንዳንዱ ሰው አንድ ጊዜ ብቻ ይቆጠራል።</p>}
+      {count && <p className={styles.count}>{count}</p>}
     </section>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+    </svg>
   );
 }
 

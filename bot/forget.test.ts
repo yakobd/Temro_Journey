@@ -51,11 +51,14 @@ describe("/forget", () => {
 
   it("everything about a subscriber goes with them (cascade in the schema)", () => {
     const schema = readFileSync(join(process.cwd(), "prisma", "schema.prisma"), "utf8");
-    for (const model of ["Subscription", "ReminderLog", "BroadcastDelivery"]) {
+    for (const model of ["Subscription", "ReminderLog", "BroadcastDelivery", "Rsvp", "InboxMessage"]) {
       const body = schema.slice(schema.indexOf(`model ${model} {`));
       const block = body.slice(0, body.indexOf("\n}"));
       expect(block, model).toMatch(/subscriber\s+Subscriber\s+@relation\(fields: \[subscriberId\], references: \[id\], onDelete: Cascade\)/);
     }
+    // Replies go with the inbox message they answer.
+    const reply = schema.slice(schema.indexOf("model InboxReply {"));
+    expect(reply.slice(0, reply.indexOf("\n}"))).toMatch(/message\s+InboxMessage\s+@relation\(fields: \[messageId\], references: \[id\], onDelete: Cascade\)/);
     // A one-person message keeps its history, without the person.
     expect(schema).toMatch(/audienceSubscriber\s+Subscriber\?\s+@relation\(fields: \[audienceSubscriberId\], references: \[id\], onDelete: SetNull\)/);
   });

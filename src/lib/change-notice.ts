@@ -1,13 +1,16 @@
 /**
  * After an admin saves an upcoming program: should its subscribers be told, and what would the
  * message say? Only changes that matter to someone planning to come count: the date, the start
- * time (and whether it is confirmed), the venue, and cancelling (unpublishing) or bringing a
- * program back. The admin page offers the prefilled text; it is NEVER sent automatically.
+ * time (and whether it is confirmed), the venue, cancelling (unpublishing) or bringing a
+ * program back, and a livestream link added or changed. The admin page offers the prefilled
+ * text; it is NEVER sent automatically. A live link counts until the program ends (it is often
+ * added on the day); everything else only before the program starts.
  */
 
 import { toAddis } from "./ethiopian-date";
 import { eventDateLong, eventTimeText, eventVenueText } from "./event-display";
-import { toJubileeEvent, type EventRecord } from "./events";
+import { eventEndsAt, toJubileeEvent, type EventRecord } from "./events";
+import { MEDIA_LINK_LABELS } from "./media-links";
 
 export type ChangeKind =
   | "cancelled"
@@ -18,7 +21,9 @@ export type ChangeKind =
   | "timeUnconfirmed"
   | "venueConfirmed"
   | "venueChanged"
-  | "venueRemoved";
+  | "venueRemoved"
+  | "liveAdded"
+  | "liveChanged";
 
 export interface ChangeNotice {
   kinds: ChangeKind[];
@@ -66,6 +71,11 @@ export function changeKinds(before: Noticed, after: Noticed): ChangeKind[] {
   else if (vb && !va) kinds.push("venueRemoved");
   else if (vb && va && vb !== va) kinds.push("venueChanged");
 
+  const lb = before.liveUrl?.trim() || null;
+  const la = after.liveUrl?.trim() || null;
+  if (!lb && la) kinds.push("liveAdded");
+  else if (lb && la && lb !== la) kinds.push("liveChanged");
+
   return kinds;
 }
 
@@ -74,11 +84,13 @@ export function changeKinds(before: Noticed, after: Noticed): ChangeKind[] {
  * or the program is already over).
  */
 export function changeNotice(before: Noticed, after: Noticed, now: number): ChangeNotice | null {
-  if (Math.max(time(before.startsAt), time(after.startsAt)) <= now) return null;
-  const kinds = changeKinds(before, after);
+  const e = toJubileeEvent(after);
+  if (now >= eventEndsAt(e)) return null;
+  let kinds = changeKinds(before, after);
+  // Once it has started, only a live link is still news.
+  if (Math.max(time(before.startsAt), time(after.startsAt)) <= now) kinds = kinds.filter((k) => k === "liveAdded" || k === "liveChanged");
   if (kinds.length === 0) return null;
 
-  const e = toJubileeEvent(after);
   if (kinds[0] === "cancelled") {
     return { kinds, text: `${e.title} እንደማይካሄድ በአክብሮት እናሳውቃለን።`, button: "map" };
   }
@@ -109,6 +121,10 @@ export function changeNotice(before: Noticed, after: Noticed, now: number): Chan
         break;
       case "venueRemoved":
         lines.push("ቦታው በድጋሚ በቅርቡ ይገለጻል።");
+        break;
+      case "liveAdded":
+      case "liveChanged":
+        lines.push(`${MEDIA_LINK_LABELS.live}፦ ${after.liveUrl?.trim()}`);
         break;
       case "cancelled":
         break;

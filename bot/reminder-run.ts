@@ -26,6 +26,8 @@ import { dueReminders, groupBySendTime, type DueReminder, type DueResult } from 
 import { toInlineKeyboard } from "./keyboard";
 import { log } from "./log";
 import { combinedReminderMessage, reminderButtons, type RunCounts } from "./messages";
+import { rsvpButtons } from "./rsvp";
+import { rsvpIdsOf } from "./store";
 
 /** grammY types its signal with the abort-controller shim; a standard AbortSignal works at runtime. */
 type ApiSignal = Parameters<Api["sendMessage"]>[3];
@@ -178,8 +180,16 @@ export async function runReminders({
     const what = claimed.map((c) => describeReminder(c.r, data)).join(" + ");
     const items = claimed.map((c) => ({ event: data.events.get(c.r.eventId)!.jubilee, offsetDays: c.r.offsetDays }));
     const text = combinedReminderMessage(items);
-    // "ዝርዝር ይመልከቱ" for each program in the message, then the map and the picker.
-    const keyboard = toInlineKeyboard(reminderButtons(webAppUrl, items.map((i) => i.event)));
+    // "እገኛለሁ" and "ዝርዝር ይመልከቱ" for each program in the message, then the map and the picker.
+    const programs = claimed.map((c) => ({ ...data.events.get(c.r.eventId)!.jubilee, id: c.r.eventId }));
+    let going = new Set<number>();
+    try {
+      going = await rsvpIdsOf(db, subscriber.id, programs.map((e) => e.id));
+    } catch (err) {
+      // The buttons then all read "እገኛለሁ"; pressing one still records the truth.
+      log.warn("Could not read RSVPs for a reminder's buttons:", String(err));
+    }
+    const keyboard = toInlineKeyboard(reminderButtons(webAppUrl, items.map((i) => i.event), rsvpButtons(programs, going, now)));
     try {
       await api.sendMessage(
         Number(subscriber.chatId),

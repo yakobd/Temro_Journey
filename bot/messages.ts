@@ -41,7 +41,7 @@ export const COMMANDS = [
 
 /** In the welcome: what we keep, why, and how to delete it. */
 export const PRIVACY_LINE =
-  "🔒 የምንይዘው የቴሌግራም ስምዎን፣ የተጠቃሚ ስምዎንና የመረጧቸውን መርሐግብሮች ብቻ ነው፤ ማሳሰቢያዎችንና የኮሚቴውን መልእክቶች ለመላክ ብቻ እንጠቀምበታለን። ለማጥፋት /forget ይላኩ።";
+  "🔒 የምንይዘው የቴሌግራም ስምዎን፣ የተጠቃሚ ስምዎን፣ የመረጧቸውን መርሐግብሮችና «እገኛለሁ» ያሉባቸውን ብቻ ነው (ለኮሚቴው መልእክት ከላኩም መልእክቱን ለዘጠና ቀን)፤ ማሳሰቢያዎችንና የኮሚቴውን መልእክቶች ለመላክ ብቻ እንጠቀምበታለን። ለማጥፋት /forget ይላኩ።";
 
 const OFFSETS_SENTENCE = "ከእያንዳንዱ መርሐግብር ሁለት ሳምንት፣ አንድ ሳምንት፣ ሦስት ቀን እና አንድ ቀን በፊት";
 
@@ -205,6 +205,9 @@ export function myMessage(state: MyState, now: number): string {
   }
 }
 
+/** Under /my when "እገኛለሁ" buttons follow. */
+export const MY_RSVP_HINT = "ለሚቀጥሉት መርሐግብሮች «እገኛለሁ» ለማለት ከታች ይጫኑ፦";
+
 export const STOP_MESSAGE =
   "ማሳሰቢያዎችዎ ቆመዋል፤ ከእንግዲህ መልእክት አንልክልዎትም።\nእንደገና ለመጀመር /start ይላኩ፤ ቀድሞ የመረጧቸው መርሐግብሮች ይመለሳሉ።";
 
@@ -223,7 +226,7 @@ export const HELP_MESSAGE = [
 export const FORGET_CONFIRM = [
   "<b>መረጃዎን ማጥፋት</b>",
   "",
-  "ስምዎ፣ የመረጧቸው መርሐግብሮችና የተላኩልዎት ማሳሰቢያዎችና መልእክቶች መዝገብ በሙሉ ይጠፋሉ፤ ከዚያ በኋላ ምንም መልእክት አይደርስዎትም።",
+  "ስምዎ፣ የመረጧቸው መርሐግብሮች፣ «እገኛለሁ» ያሉባቸው መርሐግብሮች፣ ለኮሚቴው የላኳቸው መልእክቶችና የተላኩልዎት ማሳሰቢያዎችና መልእክቶች መዝገብ በሙሉ ይጠፋሉ፤ ከዚያ በኋላ ምንም መልእክት አይደርስዎትም።",
   "",
   "እርግጠኛ ነዎት?",
 ].join("\n");
@@ -308,11 +311,15 @@ export function detailsButtons(webAppUrl: string | null, events: readonly Pick<J
 }
 
 /**
- * Buttons under a reminder: the program pages ("ዝርዝር ይመልከቱ"), the map (both only with an https
- * web app) and the program picker.
+ * Buttons under a reminder: "እገኛለሁ" for each program (bot/rsvp.ts builds those rows), the
+ * program pages ("ዝርዝር ይመልከቱ"), the map (both only with an https web app) and the program picker.
  */
-export function reminderButtons(webAppUrl: string | null, events: readonly Pick<JubileeEvent, "slug" | "shortTitle">[] = []): KeyButton[][] {
-  const rows: KeyButton[][] = detailsButtons(webAppUrl, events);
+export function reminderButtons(
+  webAppUrl: string | null,
+  events: readonly Pick<JubileeEvent, "slug" | "shortTitle">[] = [],
+  rsvpRows: readonly KeyButton[][] = [],
+): KeyButton[][] {
+  const rows: KeyButton[][] = [...rsvpRows, ...detailsButtons(webAppUrl, events)];
   if (webAppUrl) rows.push([{ text: BUTTONS.map, webAppUrl }]);
   rows.push([{ text: REMINDER_BUTTON_OTHERS, data: encodeCallback({ type: "pick" }) }]);
   return rows;
@@ -353,4 +360,16 @@ export function broadcastSummary(b: { id: number; audience: string; audienceEven
 /** Alert for the admins when a run fails unexpectedly (plain text). */
 export function adminError(message: string): string {
   return `⚠️ ማሳሰቢያዎችን በመላክ ላይ ያልተጠበቀ ስህተት ተፈጥሯል፦ ${message.slice(0, 500)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Inbox (only while an owner has turned "ከተመዝጋቢዎች መልእክት ተቀበል" on)
+
+export const INBOX_THANKS = "መልእክትዎ ለኮሚቴው ደርሷል፤ እናመሰግናለን።";
+export const INBOX_TOO_LONG = "መልእክትዎ በጣም ረጅም ነው፤ እባክዎ አሳጥረው እንደገና ይላኩ።";
+export const INBOX_LIMIT_REACHED = "ዛሬ ብዙ መልእክት ልከዋል፤ እባክዎ ነገ እንደገና ይላኩ።";
+
+/** A committee reply to a subscriber's message (sent as a reply to it). */
+export function inboxReplyHtml(text: string): string {
+  return `📩 <b>የኮሚቴው መልስ</b>\n\n${escapeHtml(text)}`;
 }

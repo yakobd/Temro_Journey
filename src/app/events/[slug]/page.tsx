@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type CSSProperties } from "react";
 import { EventActions } from "@/components/EventActions";
+import { Gallery } from "@/components/Gallery";
+import { VisitBeacon } from "@/components/VisitBeacon";
 import { ProgramArt } from "@/components/ProgramArt";
 import { CalendarIcon, ClockIcon, PlaceIcon } from "@/components/icons";
 import { eventDateGregorian, eventDateLong, eventDateShort, eventTimeText, eventVenueText } from "@/lib/event-display";
@@ -192,6 +194,15 @@ async function ProgramPage({ params }: Pick<PageProps<"/events/[slug]">, "params
           )}
         </section>
 
+        {e.photos.length > 0 && (
+          <section className={styles.card} id="photos" aria-labelledby="photos-title">
+            <h2 className={styles.h2} id="photos-title">
+              ፎቶዎች
+            </h2>
+            <Gallery photos={e.photos} title={e.shortTitle} />
+          </section>
+        )}
+
         {(previous || next) && (
           <nav className={styles.pager} aria-label="ሌሎች መርሐግብሮች">
             {previous ? (
@@ -219,6 +230,7 @@ async function ProgramPage({ params }: Pick<PageProps<"/events/[slug]">, "params
           ወደ ካርታው ተመለስ
         </Link>
       </main>
+      <VisitBeacon />
     </div>
   );
 }

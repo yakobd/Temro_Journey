@@ -111,7 +111,11 @@ export function eventsFromJson(): JubileeEvent[] {
 
 /** What the seed creates for an event that is not in the database yet. */
 export function seedCreateData(seed: EventSeed) {
-  return { ...seed, published: seed.published ?? true };
+  // Gallery, links and counts never come from events.json.
+  const { photos, rsvpCount, ...columns } = seed;
+  void photos;
+  void rsvpCount;
+  return { ...columns, published: seed.published ?? true };
 }
 
 /**

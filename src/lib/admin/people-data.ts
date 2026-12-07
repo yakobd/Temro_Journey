@@ -167,8 +167,9 @@ export interface ActivityEntry {
   activity: Activity;
 }
 
-async function activity(subject: "admins" | "messages"): Promise<ActivityEntry[]> {
-  const rows = await getPrisma().adminAudit.findMany({ where: { subject }, orderBy: { createdAt: "desc" }, take: ACTIVITY_SHOWN });
+async function activity(subject: "admins" | "messages" | "settings" | ("messages" | "settings")[]): Promise<ActivityEntry[]> {
+  const where = Array.isArray(subject) ? { subject: { in: subject } } : { subject };
+  const rows = await getPrisma().adminAudit.findMany({ where, orderBy: { createdAt: "desc" }, take: ACTIVITY_SHOWN });
   return rows.flatMap((r) => {
     const a = parseActivity(r.changes);
     return a ? [{ id: r.id, adminName: r.adminName, createdAt: r.createdAt.getTime(), activity: a }] : [];
@@ -358,5 +359,73 @@ export async function composeContext(personId: number | null): Promise<ComposeCo
     })),
     person: person ? { id: person.id, name: personName(person), active: person.active } : null,
     recent: recent.map((r) => ({ audience: audienceFromColumns(r), createdAt: r.createdAt.getTime() })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Inbox
+
+/** Open messages are all shown; of the done ones, the latest this many. */
+export const DONE_INBOX_SHOWN = 30;
+
+export interface InboxRow {
+  id: number;
+  text: string;
+  createdAt: number;
+  doneAt: number | null;
+  doneByName: string | null;
+  subscriberId: number;
+  /** "አበበ (@abebe)" */
+  from: string;
+  replies: { id: number; text: string; status: string; createdByName: string; createdAt: number; sentAt: number | null }[];
+}
+
+export interface InboxPage {
+  now: number;
+  enabled: boolean;
+  /** Who last turned it on or off */
+  updatedByName: string | null;
+  open: InboxRow[];
+  done: InboxRow[];
+  activity: ActivityEntry[];
+}
+
+export async function inboxPage(): Promise<InboxPage> {
+  const db = getPrisma();
+  const include = {
+    subscriber: { select: { id: true, firstName: true, username: true } },
+    replies: { orderBy: { createdAt: "asc" as const } },
+  };
+  const [setting, open, done, log] = await Promise.all([
+    db.appSetting.findUnique({ where: { id: 1 } }),
+    db.inboxMessage.findMany({ where: { doneAt: null }, orderBy: { createdAt: "asc" }, include }),
+    db.inboxMessage.findMany({ where: { doneAt: { not: null } }, orderBy: { doneAt: "desc" }, take: DONE_INBOX_SHOWN, include }),
+    activity(["messages", "settings"]),
+  ]);
+  await io();
+  const row = (m: (typeof open)[number]): InboxRow => ({
+    id: m.id,
+    text: m.text,
+    createdAt: m.createdAt.getTime(),
+    doneAt: m.doneAt?.getTime() ?? null,
+    doneByName: m.doneByName,
+    subscriberId: m.subscriber.id,
+    from: personName(m.subscriber),
+    replies: m.replies.map((r) => ({
+      id: r.id,
+      text: r.text,
+      status: r.status,
+      createdByName: r.createdByName,
+      createdAt: r.createdAt.getTime(),
+      sentAt: r.sentAt?.getTime() ?? null,
+    })),
+  });
+  return {
+    now: Date.now(),
+    enabled: setting?.inboxEnabled ?? false,
+    updatedByName: setting?.updatedByName ?? null,
+    open: open.map(row),
+    done: done.map(row),
+    activity: log.filter((e) => e.activity.kind === "inboxReplied" || e.activity.kind === "inboxSetting"),
   };
 }

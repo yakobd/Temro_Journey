@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Daily backup: pg_dump from the temro80-db container, gzipped, plus a tar of the uploaded
-# speaker photos (UPLOAD_DIR), both kept for 14 days.
+# Daily backup: pg_dump from the temro80-db container, gzipped, plus a tar of everything in
+# UPLOAD_DIR (speaker photos in speakers/, program galleries in gallery/<slug>/), both kept
+# for 14 days.
 #
 # Run by hand:  bash deploy/backup-db.sh
 # Install (crontab -e as the deploy user; 02:30 server time, every day):

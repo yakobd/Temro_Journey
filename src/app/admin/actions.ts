@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminIdsFromEnv } from "@/lib/admin-ids";
 import { allAdminIds } from "@/lib/admin/roles-db";
@@ -21,20 +20,9 @@ import { adminDisplayName } from "@/lib/admin/session";
 import { audienceWhere } from "@/lib/broadcast";
 import { changeNotice } from "@/lib/change-notice";
 import { getPrisma } from "@/lib/db";
-import { EVENTS_CACHE_TAG } from "@/lib/event-source";
 import { Prisma } from "@/generated/prisma/client";
+import { refreshPublicPages } from "./refresh";
 import type { ChangeOffer, MonthSaveState, SaveState } from "./save-state";
-
-/**
- * After a save: expire the programs' cached data, and the prerendered map and program pages
- * built from it, so the very next visit (by anyone) renders the change. updateTag alone left
- * the first visit to a prerendered page on its old copy.
- */
-function refreshPublicPages(): void {
-  updateTag(EVENTS_CACHE_TAG);
-  revalidatePath("/");
-  revalidatePath("/events/[slug]", "layout"); // the pages and their share images
-}
 
 /**
  * Exchange a one-time login link for a session. Runs on the button press on

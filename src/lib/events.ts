@@ -22,6 +22,26 @@ export interface Speaker {
   photo: string | null;
 }
 
+/** A photo of a program's gallery, as the public pages use it. */
+export interface GalleryItem {
+  /** WebP, at most 1600 px on its longer side, e.g. /uploads/gallery/<slug>/<name>.webp */
+  src: string;
+  /** At most 400 px */
+  thumb: string;
+  width: number;
+  height: number;
+  caption: string | null;
+}
+
+/** A gallery photo as stored (GalleryPhoto row). */
+export interface GalleryRecord {
+  path: string;
+  thumbPath: string;
+  width: number;
+  height: number;
+  caption: string | null;
+}
+
 /** An event as the UI uses it. */
 export interface JubileeEvent {
   slug: string;
@@ -57,6 +77,16 @@ export interface JubileeEvent {
   content: string[];
   /** "ዓላማ": the program's goals */
   goals: string[];
+  /** Livestream address (checked again before it is linked: src/lib/media-links.ts) */
+  liveUrl: string | null;
+  /** Recording address */
+  recordingUrl: string | null;
+  /** The gallery, in order (the map gets only the first few: see mapEvents) */
+  photos: GalleryItem[];
+  /** How many photos the gallery has in all */
+  photoCount: number;
+  /** "እገኛለሁ" count, only when the committee chose to show it publicly; otherwise null */
+  rsvpCount: number | null;
 }
 
 /**
@@ -84,6 +114,12 @@ export interface EventRecord {
   intro?: string | null;
   content?: string[];
   goals?: string[];
+  /** Absent in reference/events.json */
+  liveUrl?: string | null;
+  recordingUrl?: string | null;
+  photos?: readonly GalleryRecord[];
+  /** Set only when the count is shown publicly */
+  rsvpCount?: number | null;
 }
 
 export type EventStatus = "past" | "live" | "next" | "upcoming";
@@ -138,6 +174,11 @@ export function toJubileeEvent(r: EventRecord, order = 0): JubileeEvent {
     intro: r.intro ?? null,
     content: [...(r.content ?? [])],
     goals: [...(r.goals ?? [])],
+    liveUrl: r.liveUrl ?? null,
+    recordingUrl: r.recordingUrl ?? null,
+    photos: (r.photos ?? []).map((p) => ({ src: p.path, thumb: p.thumbPath, width: p.width, height: p.height, caption: p.caption })),
+    photoCount: r.photos?.length ?? 0,
+    rsvpCount: r.rsvpCount ?? null,
   };
 }
 
@@ -220,4 +261,12 @@ export function journeyProgress(now: number, events: readonly JubileeEvent[]): n
   const t1 = events[events.length - 1].startsAt;
   if (t1 <= t0) return now >= t0 ? 1 : 0;
   return Math.min(1, Math.max(0, (now - t0) / (t1 - t0)));
+}
+
+/** Thumbnails a stop's popup shows; the program page has the whole gallery. */
+export const MAP_THUMBS = 6;
+
+/** The map's copy of the programs: only the first few gallery photos, to keep the page small. */
+export function mapEvents(events: readonly JubileeEvent[]): JubileeEvent[] {
+  return events.map((e) => (e.photos.length > MAP_THUMBS ? { ...e, photos: e.photos.slice(0, MAP_THUMBS) } : e));
 }

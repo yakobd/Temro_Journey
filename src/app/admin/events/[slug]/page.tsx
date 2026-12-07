@@ -4,11 +4,13 @@ import { Suspense } from "react";
 import { requirePage } from "@/lib/admin/auth";
 import { AUDIT_ENTRIES_SHOWN, eventForEdit } from "@/lib/admin/data";
 import { formFromEvent } from "@/lib/admin/event-form";
+import { galleryOpen } from "@/lib/admin/gallery-rules";
 import { gz } from "@/lib/geez";
 import { eventPath } from "@/lib/links";
 import { AdminHeader, AdminLoading } from "../../AdminHeader";
 import { AuditLog } from "../../AuditLog";
 import { EventForm } from "../../EventForm";
+import { GalleryManager } from "../../GalleryManager";
 import styles from "../../admin.module.css";
 
 async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[slug]">) {
@@ -29,6 +31,7 @@ async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[s
         <h1 className={styles.h1}>
           {data.stop === null ? "በካርታው ላይ አይታይም" : `ማረፊያ ${gz(data.stop)}`} · {event.shortTitle}
         </h1>
+        <p className={styles.muted}>«እገኛለሁ»፦ {data.rsvps} ሰዎች · ፎቶዎች፦ {data.photos.length}</p>
         {event.published && (
           <a href={eventPath(event.slug)} className={styles.viewLink} target="_blank" rel="noopener">
             የመርሐግብሩን ገጽ ይመልከቱ ›
@@ -51,7 +54,9 @@ async function EditProgram({ params, searchParams }: PageProps<"/admin/events/[s
             remindersSent: data.remindersSent,
             now: data.now,
           }}
+          rsvpCount={data.rsvps}
         />
+        <GalleryManager slug={event.slug} photos={data.photos} open={galleryOpen(event, data.now)} published={event.published} />
         <h2 className={styles.h2}>የቅርብ ጊዜ ለውጦች</h2>
         {data.audits.length === AUDIT_ENTRIES_SHOWN && <p className={styles.muted}>የመጨረሻዎቹ ለውጦች ብቻ ይታያሉ።</p>}
         <AuditLog entries={data.audits} />

@@ -113,3 +113,77 @@
   color: var(--ink);
   font-size: 14px;
 }
+
+/* "እገኛለሁ": the program's accent, so it reads as the page's own action. */
+.rsvp {
+  flex: 1 1 140px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Livestream or recording: one wide button above the others. */
+.media {
+  margin-top: 14px;
+  min-height: 52px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 16px;
+  text-decoration: none;
+  background: color-mix(in srgb, var(--accent) 14%, var(--sheet));
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.mediaLive {
+  background: #b3261e;
+  border-color: #b3261e;
+  color: #fff;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+
+.hint {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.count {
+  margin: 10px 0 0;
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink);
+}

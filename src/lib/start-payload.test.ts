@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventsFromJson } from "./events-json";
-import { botStartLink, eventStartPayload, parseStartPayload } from "./start-payload";
+import { botStartLink, eventStartPayload, parseStartPayload, rsvpStartPayload } from "./start-payload";
 
 describe("parseStartPayload", () => {
   it("reads a plain /start", () => {
@@ -52,5 +52,24 @@ describe("botStartLink", () => {
     expect(botStartLink("", "all")).toBeNull();
     expect(botStartLink("abc", "all")).toBeNull();
     expect(botStartLink("bad name", "all")).toBeNull();
+  });
+});
+
+describe("rsvp payloads (እገኛለሁ)", () => {
+  it("round-trips every program's rsvp payload, distinct from the reminder one", () => {
+    for (const e of eventsFromJson()) {
+      const payload = rsvpStartPayload(e.slug);
+      expect(payload).toBe(`rsvp_${e.slug}`);
+      expect(parseStartPayload(payload!)).toEqual({ kind: "rsvp", slug: e.slug });
+    }
+  });
+
+  it("refuses what a start link cannot carry, and anything malformed", () => {
+    expect(rsvpStartPayload("Has Space")).toBeNull();
+    expect(rsvpStartPayload("a".repeat(60))).toBeNull();
+    expect(rsvpStartPayload("a".repeat(59))).toBe("rsvp_" + "a".repeat(59));
+    expect(parseStartPayload("rsvp_")).toEqual({ kind: "invalid", raw: "rsvp_" });
+    expect(parseStartPayload("rsvp_Bad")).toEqual({ kind: "invalid", raw: "rsvp_Bad" });
+    expect(parseStartPayload("rsvp_a_b")).toEqual({ kind: "invalid", raw: "rsvp_a_b" });
   });
 });

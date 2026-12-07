@@ -13,7 +13,8 @@ visitor ─▶ https://80th.temro.org (DNS only) ─▶ Nginx :443 with a Let's 
           Postgres 16 in Docker on 127.0.0.1:5433 (deploy/docker-compose.prod.yml)
           + daily backup by cron (deploy/backup-db.sh)
 
-          Speaker photos uploaded on /admin: /srv/temro80/uploads (UPLOAD_DIR), served by Nginx at /uploads/
+          Photos uploaded on /admin: /srv/temro80/uploads (UPLOAD_DIR), served by Nginx at /uploads/
+          (speakers/ for speaker photos, gallery/<slug>/ for program galleries)
 ```
 
 ## The server
@@ -274,7 +275,7 @@ logrotate --debug /etc/logrotate.d/temro80      # a dry run: no errors
 
 `80th.temro.org` is a **DNS only** record (grey cloud), so visitors connect to this server directly, with a free Let's Encrypt certificate renewed automatically by certbot. The Nginx file is `deploy/nginx/temro80-letsencrypt.conf`. (Path (A), Cloudflare proxied with an origin certificate, `deploy/nginx/temro80.conf`, is not used on this server.)
 
-The Nginx file also serves the uploaded speaker photos: `location ^~ /uploads/` reads them from `/srv/temro80/uploads/` (`UPLOAD_DIR`), image files only, cached for a year (each upload gets a new file name). The web app does not serve them in production.
+The Nginx file also serves the uploaded photos (speaker photos in `speakers/`, program galleries in `gallery/<slug>/`): `location ^~ /uploads/` reads them from `/srv/temro80/uploads/` (`UPLOAD_DIR`), image files only, cached for a year (each upload gets a new file name). The web app does not serve them in production. `client_max_body_size 12m` lets a 10 MB gallery photo through.
 
 Nginx serves six other sites. We only add `/etc/nginx/sites-available/temro80.conf` and its link in `sites-enabled`. **Always `nginx -t` before `systemctl reload nginx`**: if the test fails, do not reload; fix our file, or remove our link (`rm /etc/nginx/sites-enabled/temro80.conf`) and run `nginx -t` again. Never `systemctl restart nginx`.
 
@@ -407,7 +408,7 @@ Add this line, then save:
 
 Check it with `crontab -l`. Backups older than 14 days are deleted automatically. They sit on the same server, so now and then copy them somewhere else, e.g. from your computer: `scp root@<SERVER_IP>:"backups/temro80/temro80-*" .`.
 
-Each run also archives the uploaded speaker photos as `temro80-uploads-YYYY-MM-DD_HHMM.tar.gz`, if `/srv/temro80/uploads` has any. (If you moved the folder, set it in the cron line: `30 2 * * * UPLOAD_DIR=/other/path /bin/bash ...`.) The database holds only each photo's address, so keep the two together.
+Each run also archives everything in `/srv/temro80/uploads` (speaker photos and program galleries, `gallery/<slug>/`) as `temro80-uploads-YYYY-MM-DD_HHMM.tar.gz`, if it has any. Galleries grow over the year (each photo is about 200–400 KB plus a small thumbnail), so check the disk now and then: `du -sh /srv/temro80/uploads ~/backups/temro80`. (If you moved the folder, set it in the cron line: `30 2 * * * UPLOAD_DIR=/other/path /bin/bash ...`.) The database holds only each photo's address, so keep the two together.
 
 ## 13. Verification checklist
 
@@ -429,9 +430,14 @@ Each run also archives the uploaded speaker photos as `temro80-uploads-YYYY-MM-D
 - [ ] **Admin sign-in:** send `/admin` to the real bot. The link opens a page with a "ግባ" button; after it, the list of programs appears. Open the same link again: it says the link was already used.
 - [ ] **Admin edit:** open a program, change something harmless (e.g. add a word to "የኮሚቴ ማስታወሻ", which the public never sees), press "አስቀምጥ". "ተቀምጧል" appears and the change is listed under "የቅርብ ጊዜ ለውጦች". Undo it the same way.
 - [ ] **Photo upload:** on a program with a speaker, upload a photo and save. The map's popup for that program shows it at once, and `curl -sI https://80th.temro.org/uploads/speakers/<file>.webp` gives `200` with `content-type: image/webp`. Put the original photo back if this was only a test.
+- [ ] **«እገኛለሁ»:** on a program page, "🙋 እገኛለሁ" opens the real bot, which confirms with a "✅ እገኛለሁ" button. The admin list and the program's admin page show "«እገኛለሁ» 1". Press the button again to take it back.
+- [ ] **Gallery:** on a program that has started, upload a photo under "ፎቶዎች". It shows on the program page at once (tap it: the full-screen viewer opens), and `curl -sI https://80th.temro.org/uploads/gallery/<slug>/<file>.webp` gives `200` with `content-type: image/webp`. Once the program is over, its stop on the map has a small camera badge and the popup shows the thumbnails. Delete the photo if this was only a test.
+- [ ] **Live link:** on the next program, paste a YouTube link in "የቀጥታ ስርጭት አድራሻ" and save. The banner offers to tell the subscribers; press "ተወው" unless you mean it. An `http://` or other site's address is refused with the reason in Amharic. Remove the link again if this was only a test. (The red "በቀጥታ ይከታተሉ" button shows only from an hour before the start.)
+- [ ] **Visits:** open the map on your phone. Within a minute, "ቁጥሮች" shows today's column above zero, and the share inside Telegram vs browsers. (Admin pages are never counted.)
 - [ ] **Committee message:** on "መልእክቶች" → "+ አዲስ መልእክት ጻፍ", send a short message to yourself only (open your entry on "ተመዝጋቢዎች" → "ለዚህ ሰው መልእክት ላክ"). It arrives within a minute with the header "📢 የተምሮ ማስተማር 80ኛ ዓመት በዓል ኮሚቴ", and the history shows it with "ደርሷል 1". Between 21:00 and 07:00 Addis it waits until 07:00.
 - [ ] **/forget:** from a test account, `/start`, then `/forget` → "አዎ፣ መረጃዬን አጥፋ". The account disappears from "ተመዝጋቢዎች".
-- [ ] **Admin pages are closed to others:** in a private browser window, `https://80th.temro.org/admin` shows only the sign-in message, and `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://80th.temro.org/api/admin/photo` prints `401`. `/admin` sent to the bot from a non-admin account gives the normal help reply.
+- [ ] **Admin pages are closed to others:** in a private browser window, `https://80th.temro.org/admin` shows only the sign-in message, and `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://80th.temro.org/api/admin/photo` prints `401`. `/admin` sent to the bot from a non-admin account gives the normal help reply. `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://80th.temro.org/api/admin/gallery` also prints `401`.
+- [ ] **Inbox (optional):** it is **off** after the deploy. If the committee wants it, an owner turns it on under "ገቢ መልእክቶች". Send the bot a text from a test account: it answers "መልእክትዎ ለኮሚቴው ደርሷል፤ እናመሰግናለን።" and the message appears on the page. Reply from the page: the reply arrives in Telegram within a minute (07:00–21:00 Addis), quoting the message. Turn it off again if the committee has not decided.
 
 ---
 
@@ -460,6 +466,16 @@ If any step before 7 fails, the half-built folder is removed and the live site c
 No need to pick a quiet time. The only interruption is the restart in step 7: the web app is down for the second or two `next start` takes to come up. The bot first finishes a reminder run in progress (up to 30 seconds), so no reminder is lost.
 
 `FORCE=1 bash deploy/update.sh` builds a new release and reloads even when there is nothing new. Use it, for example, after changing `NEXT_PUBLIC_BOT_USERNAME`, which is baked in at build time.
+
+**The update that brings attendance, galleries and the inbox** (migration `20261207090000_attendance_galleries_visits_inbox`) is applied by `update.sh` like any other. The Nginx file changed too (`client_max_body_size 12m`, for 10 MB gallery photos): copy it in once, as in step 10, then reload:
+
+```bash
+cp ~/temro80/deploy/nginx/temro80-letsencrypt.conf /etc/nginx/sites-available/temro80.conf
+sed -i 's/DOMAIN/80th.temro.org/g' /etc/nginx/sites-available/temro80.conf
+nginx -t && systemctl reload nginx
+```
+
+Until then, Nginx refuses gallery photos over about 10 MB with "413"; smaller ones work.
 
 Changed only `.env`? Every release links to `~/temro80/.env`, so edit that one and restart what reads it: `pm2 restart temro80-web temro80-bot`. Both read `ADMIN_CHAT_IDS` (the bot for summaries and `/admin`, the web app for admin sign-in), so restart **both** after changing it. `NEXT_PUBLIC_*` values need a rebuild (`FORCE=1`), and so does `TEMRO_NODE` (the PM2 settings are read again on reload).
 
@@ -539,7 +555,11 @@ Every admin may see the program list, the subscriber list and the numbers. Only 
 - "ወራት": each Ethiopian month's theme ("የምሥጋና ወር") and purpose, shown at the top of that month's program pages and under the month name on the map.
 - Saving updates the map, the program pages and the bot **at once**. Each save is recorded (who, when, old and new values), and the last ten changes show at the bottom of the program's page.
 - Photos: jpg, png or webp up to 5 MB, cropped to a 480×480 square. A photo is saved to `UPLOAD_DIR` as soon as it is uploaded; the program uses it once "አስቀምጥ" is pressed. Photos uploaded but never saved stay in `uploads/speakers/`; they are harmless and can be deleted by hand.
-- `/admin/stats` (ቁጥሮች): subscriber counts, subscriptions and reminders sent per program, and the next send time. Numbers only, no names.
+- `/admin/stats` (ቁጥሮች): subscriber counts, subscriptions, «እገኛለሁ» and reminders sent per program, and the next send time; and, for the last 30 days, page views per day (with approximate unique visitors), views from inside Telegram vs browsers, the most viewed program pages, and new subscribers per day. Numbers only, no names.
+- **Visitor counts** use no cookies and keep no personal data. Each public page sends one small request on load; the web app counts views per day and page, and approximate unique visitors with a hash of the address, the browser and a random value that changes every day and lives only in memory, so the hashes cannot be linked across days. Only the day's totals are stored. A restart of the web app forgets that day's hashes, so a visitor may be counted twice that day. Search engines, link previews and the admin pages are not counted.
+- **«እገኛለሁ»** (I'll come): people say it only in Telegram (a button under reminders, program confirmations and `/my`; the program page's button opens the bot), so each person counts once. Counts show in the admin list, on the program's admin page and in "ቁጥሮች". "«እገኛለሁ» ያሉትን ቁጥር በገጹ ላይ አሳይ" (off by default) shows "N ሰዎች እንደሚገኙ ገልጸዋል" on the public page; it updates within about a minute. It can be pressed until the program ends.
+- **Live and recording links** ("ቀጥታ ስርጭትና ቪዲዮ"): https only, from YouTube, Facebook or t.me; anything else is refused with the reason. The live link shows as "በቀጥታ ይከታተሉ" on the program page and the map popup from an hour before the start until the program ends; the recording shows as "ቪዲዮውን ይመልከቱ" after the start. Adding a live link to a program that has not ended brings up the "ይነገር?" banner, so subscribers can be told.
+- **Galleries** ("ፎቶዎች", on a program's admin page, from its start): choose several jpg, png or webp photos (up to 10 MB each); they upload one after the other. Each is turned upright, stripped of its metadata (including location), resized to at most 1600 px plus a thumbnail, and saved as WebP in `UPLOAD_DIR/gallery/<slug>/`. Add a caption, reorder with ↑ ↓, or delete (the files go too). Photos are **public at once**: the form reminds admins to ask permission first, above all for photos of children. The program page shows the gallery with a full-screen viewer; once the program is over, its stop on the map gets a camera badge and the popup a strip of thumbnails. Up to 200 photos per program. Gallery changes by one admin within ten minutes are merged into one line of the program's history.
 - If two admins edit the same program at once, the second "አስቀምጥ" is refused with a message to reload, so nobody silently overwrites the other.
 - After saving an upcoming program whose date, time, time confirmation, venue or "በካርታው ላይ ይታይ" changed, a banner asks "ይህ ለውጥ ለ N ተመዝጋቢዎች ይነገር?" with a prefilled message describing the change (time confirmed, venue changed, date moved, program cancelled…). "ቅድመ እይታና ላክ" opens the message page with it, where it can still be edited, previewed and confirmed; "ተወው" dismisses it. **Nothing is ever sent automatically.** Admins without "መልእክት መላክ" see the text and are told to ask someone who has it.
 
@@ -554,7 +574,7 @@ Every admin may see the program list, the subscriber list and the numbers. Only 
 
 **Owners** are changed only in `.env`: edit `ADMIN_CHAT_IDS`, then `pm2 restart temro80-web temro80-bot`. Keep at least one. To sign **everyone** out at once (e.g. a phone was lost), also put a new `ADMIN_SESSION_SECRET` in `.env` (`openssl rand -base64 48`) before the restart.
 
-**Subscribers** ("ተመዝጋቢዎች", every admin): search by name or @username; each person shows their first name, @username, the Ethiopian date they joined, active or stopped, "ለሁሉም መርሐግብሮች" or the programs they chose, and how many reminders they received. Telegram ids are shown to owners only. There is no export or download, on purpose. The bot's welcome tells people what is kept and why, and `/forget` (with a confirm button) deletes them and everything about them: subscriptions, reminder log and message deliveries. A message that was addressed to them alone stays in the history as "ለአንድ ሰው (መረጃውን አጥፍቷል)"; audit entries never name the recipient of a one-person message.
+**Subscribers** ("ተመዝጋቢዎች", every admin): search by name or @username; each person shows their first name, @username, the Ethiopian date they joined, active or stopped, "ለሁሉም መርሐግብሮች" or the programs they chose, and how many reminders they received. Telegram ids are shown to owners only. There is no export or download, on purpose. The bot's welcome tells people what is kept and why, and `/forget` (with a confirm button) deletes them and everything about them: subscriptions, reminder log, message deliveries, «እገኛለሁ» and inbox messages. A message that was addressed to them alone stays in the history as "ለአንድ ሰው (መረጃውን አጥፍቷል)"; audit entries never name the recipient of a one-person message.
 
 **Messages** ("መልእክቶች", owners and admins with "መልእክት መላክ"):
 
@@ -562,6 +582,13 @@ Every admin may see the program list, the subscriber list and the numbers. Only 
 - The web app only queues it. The bot checks the queue every 30 seconds and sends it with the same rules as reminders: exactly once per person, retried after a temporary error, and anyone who blocked the bot is marked stopped. Stopped subscribers never get messages. **Nothing is sent from 21:00 to 07:00 Addis**: a message queued in the evening goes out at 07:00, and one still sending at 21:00 continues at 07:00.
 - The history lists each message with who sent it, when, the audience, and delivered / failed / blocked counts. A message still "በመጠባበቅ ላይ" can be cancelled ("ሰርዝ"); once sending has started it cannot. Owners (and admins with "ማጠቃለያ በቴሌግራም") get one line in Telegram when a message is done.
 - Buttons need the public https address (`WEBAPP_URL`); on a local test server messages go out without them.
+
+**Inbox** ("ገቢ መልእክቶች", owners and admins with "መልእክት መላክ"), **off by default**:
+
+- Only an owner turns it on or off ("ከተመዝጋቢዎች መልእክት ተቀበል"). While it is off, the bot answers any text with its list of commands, as before.
+- While it is on, ordinary text sent to the bot (not commands, photos or stickers) is saved and the sender gets "መልእክትዎ ለኮሚቴው ደርሷል፤ እናመሰግናለን።". At most 20 messages per person per day and 4000 characters each.
+- The page lists unanswered messages first, each with the sender (linked to their subscriber page) and the text. "መልስ ጻፍ" queues a reply (at most 1000 characters), which also marks the message done; the bot sends it as a reply to their message within a minute, never between 21:00 and 07:00 Addis. "✓ እንደተጠናቀቀ ምልክት አድርግ" closes a message without replying.
+- Messages and their replies are deleted after **90 days**, and at once when the sender uses `/forget`. The page's history says who replied to which message number and who turned the inbox on or off, never the sender's name or words.
 
 ### Changing the schedule
 

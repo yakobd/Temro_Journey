@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useState, type ChangeEvent } from "react";
+import { startTransition, useActionState, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   FIELD_LABELS,
   datePreview,
@@ -34,6 +34,8 @@ type Props =
       /** updatedAt when the page was loaded, to catch a conflicting edit by another admin */
       version: string;
       context: WarningContext;
+      /** How many said "እገኛለሁ" (for the admins; public only if showRsvpCount) */
+      rsvpCount: number;
     }
   | {
       /** Add a new program (with its slug) */
@@ -70,6 +72,16 @@ export function EventForm(props: Props) {
   const endDay = datePreview(values.endDate);
   const time = timePreview(values.time);
 
+  // Submit by hand rather than letting <form action> do it: after an action React resets the
+  // form, which unticks a controlled checkbox that started unticked ("ሰዓቱ ተረጋግጧል", "«እገኛለሁ»
+  // ያሉትን ቁጥር…") while the state still says ticked, so the next save would quietly turn it off.
+  // The action prop stays for a submit before the page has hydrated.
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => formAction(data));
+  }
+
   async function uploadPhoto(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -96,7 +108,7 @@ export function EventForm(props: Props) {
 
   const text = (
     field: FormField,
-    props: { hint?: string; placeholder?: string; multiline?: boolean; required?: boolean; latin?: boolean } = {},
+    props: { hint?: string; placeholder?: string; multiline?: boolean; required?: boolean; latin?: boolean; url?: boolean } = {},
   ) => (
     <label className={styles.field}>
       <span className={styles.label}>{FIELD_LABELS[field]}</span>
@@ -118,7 +130,8 @@ export function EventForm(props: Props) {
           placeholder={props.placeholder}
           required={props.required}
           aria-invalid={!!errors[field]}
-          {...(props.latin ? { dir: "ltr", lang: "en", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } : {})}
+          {...(props.latin || props.url ? { dir: "ltr", lang: "en", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } : {})}
+          {...(props.url ? { type: "url", inputMode: "url" as const } : {})}
         />
       )}
       {props.hint && <span className={styles.hint}>{props.hint}</span>}
@@ -127,7 +140,7 @@ export function EventForm(props: Props) {
   );
 
   return (
-    <form action={formAction} className={styles.form} noValidate>
+    <form action={formAction} onSubmit={submit} className={styles.form} noValidate>
       {mode === "edit" && <input type="hidden" name="version" value={state.version ?? props.version} />}
       <input type="hidden" name="speakerPhoto" value={values.speakerPhoto} />
 
@@ -243,6 +256,32 @@ export function EventForm(props: Props) {
           error={errors.goals}
           onChange={(goals) => setValues((v) => ({ ...v, goals }))}
         />
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>ቀጥታ ስርጭትና ቪዲዮ</legend>
+        <p className={styles.hint}>
+          የዩቲዩብ፣ የፌስቡክ ወይም የቴሌግራም (t.me) አድራሻ ብቻ፤ በ https:// የሚጀምር። የቀጥታ ስርጭቱ ከመርሐግብሩ አንድ ሰዓት በፊት ጀምሮ እስኪያልቅ «በቀጥታ ይከታተሉ»
+          ተብሎ ይታያል፤ ቪዲዮው ከመርሐግብሩ በኋላ «ቪዲዮውን ይመልከቱ» ተብሎ ይታያል።
+        </p>
+        {text("liveUrl", { url: true, placeholder: "https://www.youtube.com/live/…" })}
+        {text("recordingUrl", { url: true, placeholder: "https://youtu.be/…" })}
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>«እገኛለሁ»</legend>
+        {mode === "edit" && (
+          <p className={styles.preview}>
+            {props.rsvpCount > 0 ? `እስካሁን ${props.rsvpCount} ሰዎች በቴሌግራም «እገኛለሁ» ብለዋል።` : "እስካሁን «እገኛለሁ» ያለ የለም።"}
+          </p>
+        )}
+        <label className={styles.check}>
+          <input type="checkbox" name="showRsvpCount" checked={values.showRsvpCount} onChange={set("showRsvpCount")} />
+          <span>
+            {FIELD_LABELS.showRsvpCount}
+            <small>ሲመረጥ የመርሐግብሩ ገጽ «N ሰዎች እንደሚገኙ ገልጸዋል» ይላል (ቁጥሩ በደቂቃ ውስጥ ይታደሳል)። ካልተመረጠ ቁጥሩን የሚያዩት አስተዳዳሪዎች ብቻ ናቸው።</small>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className={styles.fieldset}>

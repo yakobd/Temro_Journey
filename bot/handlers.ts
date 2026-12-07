@@ -8,7 +8,9 @@ import type { PrismaClient, Subscriber } from "../src/generated/prisma/client";
 import { isAdminUser } from "../src/lib/admin-ids";
 import { createLoginToken, prismaTokenStore } from "../src/lib/admin/login-token";
 import { allAdminIds } from "../src/lib/admin/roles-db";
+import { addisInstant, toAddis } from "../src/lib/ethiopian-date";
 import { getNextEvent } from "../src/lib/events";
+import { inboxDecision, inboxEnabled } from "../src/lib/inbox";
 import { parseStartPayload } from "../src/lib/start-payload";
 import type { BotConfig } from "./config";
 import { log } from "./log";
@@ -24,6 +26,10 @@ import {
   FORGET_KEPT,
   FORGET_NOTHING,
   HELP_MESSAGE,
+  INBOX_LIMIT_REACHED,
+  INBOX_THANKS,
+  INBOX_TOO_LONG,
+  MY_RSVP_HINT,
   NO_UPCOMING,
   PROGRAM_GONE_TOAST,
   STOP_MESSAGE,
@@ -36,18 +42,33 @@ import {
   subscribedEventMessage,
   toggledToast,
   welcomeMessage,
+  type KeyButton,
   type WelcomeNotice,
 } from "./messages";
 import { toInlineKeyboard } from "./keyboard";
+import {
+  REMIND_BUTTON,
+  RSVP_CLOSED_MESSAGE,
+  RSVP_CLOSED_TOAST,
+  relabelRsvp,
+  rsvpButtons,
+  rsvpConfirmMessage,
+  rsvpOpen,
+  rsvpToast,
+} from "./rsvp";
 import { encodeCallback, parseCallback, pickerPage, toggleSelection, type Selection } from "./picker";
 import {
   deactivate,
   findSubscriber,
   forgetSubscriber,
+  inboxSender,
+  publishedEventById,
   publishedEventBySlug,
   publishedEvents,
+  rsvpIdsOf,
   saveSelection,
   selectionOf,
+  setRsvp,
   upcomingOf,
   upsertSubscriber,
   type BotEvent,
@@ -56,6 +77,8 @@ import {
 
 const HTML = { parse_mode: "HTML" } as const;
 const EMPTY_SELECTION: Selection = { all: false, ids: new Set() };
+/** /my offers "እገኛለሁ" for this many of the next programs. */
+const MY_RSVP_PROGRAMS = 3;
 
 function userOf(ctx: Context): TelegramUser {
   if (!ctx.from || !ctx.chat) throw new Error("Update without a user or chat");
@@ -88,18 +111,26 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
   // -------------------------------------------------------------------------
   // Keyboards
 
-  /** A program's confirmation, with "ዝርዝር ይመልከቱ" to its page when the site is on https. */
-  function confirmationOptions(event: BotEvent) {
-    const rows = detailsButtons(config.webAppUrl, [event]);
+  /**
+   * A program's confirmation: "እገኛለሁ" (showing whether this subscriber already said so), and
+   * "ዝርዝር ይመልከቱ" to its page when the site is on https.
+   */
+  async function confirmationOptions(event: BotEvent, subscriberId: number) {
+    const going = await rsvpIdsOf(db, subscriberId, [event.id]);
+    const rows = [...rsvpButtons([event], going, Date.now()), ...detailsButtons(config.webAppUrl, [event])];
     return rows.length > 0 ? { ...HTML, reply_markup: toInlineKeyboard(rows) } : HTML;
   }
 
+  function mainRows(options: { all?: boolean } = {}): KeyButton[][] {
+    const rows: KeyButton[][] = [];
+    if (options.all !== false) rows.push([{ text: BUTTONS.all, data: encodeCallback({ type: "all" }) }]);
+    rows.push([{ text: BUTTONS.pick, data: encodeCallback({ type: "pick" }) }]);
+    if (config.webAppUrl) rows.push([{ text: BUTTONS.map, webAppUrl: config.webAppUrl }]);
+    return rows;
+  }
+
   function mainKeyboard(options: { all?: boolean } = {}): InlineKeyboard {
-    const kb = new InlineKeyboard();
-    if (options.all !== false) kb.text(BUTTONS.all, encodeCallback({ type: "all" })).row();
-    kb.text(BUTTONS.pick, encodeCallback({ type: "pick" }));
-    if (config.webAppUrl) kb.row().webApp(BUTTONS.map, config.webAppUrl);
-    return kb;
+    return toInlineKeyboard(mainRows(options));
   }
 
   // -------------------------------------------------------------------------
@@ -129,7 +160,24 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
       const after = { all: false, ids: new Set([...before.ids, event.id]) };
       await saveSelection(db, subscriber, before, after, new Date(now), true);
     }
-    await ctx.reply(subscribedEventMessage(event, now), confirmationOptions(event));
+    await ctx.reply(subscribedEventMessage(event, now), await confirmationOptions(event, subscriber.id));
+  }
+
+  /**
+   * "እገኛለሁ" from the program page (/start rsvp_<slug>): record it and confirm, with the toggle
+   * to take it back and, if this person gets no reminders for the program yet, an offer of them.
+   */
+  async function rsvpFromLink(ctx: Context, subscriber: Subscriber, event: BotEvent) {
+    const now = Date.now();
+    if (!rsvpOpen(event, now)) return ctx.reply(RSVP_CLOSED_MESSAGE, { ...HTML, reply_markup: mainKeyboard() });
+    await setRsvp(db, subscriber.id, event.id, true);
+    const selection = await selectionOf(db, subscriber);
+    const rows = rsvpButtons([event], new Set([event.id]), now);
+    if (event.startsAt > now && !(selection.all || selection.ids.has(event.id))) {
+      rows.push([{ text: REMIND_BUTTON, data: encodeCallback({ type: "remind", eventId: event.id }) }]);
+    }
+    rows.push(...detailsButtons(config.webAppUrl, [event]));
+    await ctx.reply(rsvpConfirmMessage(event), { ...HTML, reply_markup: toInlineKeyboard(rows) });
   }
 
   async function showPicker(ctx: Context, mode: "send" | "edit", page: number, selection?: Selection) {
@@ -164,6 +212,11 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
     if (payload.kind === "all") return subscribeAll(ctx, subscriber);
 
     let notice: WelcomeNotice = null;
+    if (payload.kind === "rsvp") {
+      const event = await publishedEventBySlug(db, payload.slug);
+      if (event) return rsvpFromLink(ctx, subscriber, event);
+      notice = "unknown-program";
+    }
     if (payload.kind === "event") {
       const event = await publishedEventBySlug(db, payload.slug);
       if (event && event.startsAt > Date.now()) return subscribeEvent(ctx, subscriber, event);
@@ -192,7 +245,11 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
     const state = selection.all
       ? ({ kind: "all", upcoming } as const)
       : ({ kind: "some", chosen: upcoming.filter((e) => selection.ids.has(e.id)) } as const);
-    await ctx.reply(myMessage(state, now), { ...HTML, reply_markup: mainKeyboard({ all: !selection.all }) });
+    // "እገኛለሁ" toggles for the next few programs still open (a program in progress included).
+    const open = (await publishedEvents(db)).filter((e) => rsvpOpen(e, now)).slice(0, MY_RSVP_PROGRAMS);
+    const rsvpRows = rsvpButtons(open, await rsvpIdsOf(db, subscriber.id, open.map((e) => e.id)), now);
+    const text = myMessage(state, now) + (rsvpRows.length > 0 ? `\n\n${MY_RSVP_HINT}` : "");
+    await ctx.reply(text, { ...HTML, reply_markup: toInlineKeyboard([...rsvpRows, ...mainRows({ all: !selection.all })]) });
   });
 
   pm.command("stop", async (ctx) => {
@@ -288,14 +345,64 @@ export function createBot(config: BotConfig, db: PrismaClient): Bot {
         await saveSelection(db, subscriber, before, next, new Date(now), subscribed);
         await ctx.answerCallbackQuery({ text: toggledToast(event, subscribed) });
         await showPicker(ctx, "edit", cb.page, next);
-        if (subscribed) await ctx.reply(subscribedEventMessage(event, now), confirmationOptions(event));
+        if (subscribed) await ctx.reply(subscribedEventMessage(event, now), await confirmationOptions(event, subscriber.id));
         return;
+      }
+      case "rsvp": {
+        const now = Date.now();
+        const event = await publishedEventById(db, cb.eventId);
+        if (!event || !rsvpOpen(event, now)) return ctx.answerCallbackQuery({ text: RSVP_CLOSED_TOAST });
+        const subscriber = await upsertSubscriber(db, userOf(ctx), false);
+        const going = !(await rsvpIdsOf(db, subscriber.id, [event.id])).has(event.id);
+        await setRsvp(db, subscriber.id, event.id, going);
+        await ctx.answerCallbackQuery({ text: rsvpToast(event, going) });
+        // Relabel the button where it was pressed; the message's other buttons stay as they were.
+        const rows = ctx.callbackQuery.message?.reply_markup?.inline_keyboard;
+        const relabelled = rows && relabelRsvp(rows, event, going);
+        if (relabelled) {
+          try {
+            await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: relabelled } });
+          } catch (err) {
+            if (!isNotModified(err)) throw err;
+          }
+        }
+        return;
+      }
+      case "remind": {
+        const event = await publishedEventById(db, cb.eventId);
+        if (!event || event.startsAt <= Date.now()) return ctx.answerCallbackQuery({ text: PROGRAM_GONE_TOAST });
+        const subscriber = await upsertSubscriber(db, userOf(ctx), true);
+        await ctx.answerCallbackQuery();
+        return subscribeEvent(ctx, subscriber, event);
       }
     }
   });
 
-  // Anything else in a private chat: list the commands.
-  pm.on("message", (ctx) => ctx.reply(HELP_MESSAGE));
+  // Ordinary text while an owner has turned the inbox on: saved for the committee. Commands,
+  // anything that is not text, and all text while the inbox is off: the list of commands.
+  pm.on("message", async (ctx) => {
+    const text = ctx.message.text;
+    if (text && !text.startsWith("/") && (await inboxEnabled(db))) {
+      const subscriber = await inboxSender(db, userOf(ctx));
+      const a = toAddis(Date.now());
+      const startOfDay = new Date(addisInstant({ year: a.year, month: a.month, day: a.day }));
+      const sentToday = await db.inboxMessage.count({ where: { subscriberId: subscriber.id, createdAt: { gte: startOfDay } } });
+      switch (inboxDecision(text, sentToday)) {
+        case "save":
+          await db.inboxMessage.create({ data: { subscriberId: subscriber.id, text: text.trim(), telegramMessageId: ctx.message.message_id } });
+          // Only the fact, never the text.
+          log.info("Inbox: message saved.");
+          return ctx.reply(INBOX_THANKS);
+        case "too-long":
+          return ctx.reply(INBOX_TOO_LONG);
+        case "limit":
+          return ctx.reply(INBOX_LIMIT_REACHED);
+        case "ignore":
+          break;
+      }
+    }
+    return ctx.reply(HELP_MESSAGE);
+  });
 
   // -------------------------------------------------------------------------
   // Errors: log, tell the user if possible, keep polling.

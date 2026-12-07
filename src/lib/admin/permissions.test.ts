@@ -38,6 +38,7 @@ const PAGES: Record<AdminPage, [boolean, boolean, boolean, boolean]> = {
   "/admin/subscribers/[id]": [true, true, true, false],
   "/admin/messages": [true, false, true, false],
   "/admin/messages/new": [true, false, true, false],
+  "/admin/inbox": [true, false, true, false],
   "/admin/admins": [true, false, false, false],
 };
 
@@ -46,8 +47,16 @@ const ACTIONS: Record<AdminAction, [boolean, boolean, boolean, boolean]> = {
   createEvent: [true, true, false, false],
   saveMonthTheme: [true, true, false, false],
   uploadPhoto: [true, true, false, false],
+  uploadGalleryPhoto: [true, true, false, false],
+  saveGalleryCaption: [true, true, false, false],
+  moveGalleryPhoto: [true, true, false, false],
+  deleteGalleryPhoto: [true, true, false, false],
   queueBroadcast: [true, false, true, false],
   cancelBroadcast: [true, false, true, false],
+  replyToInbox: [true, false, true, false],
+  setInboxDone: [true, false, true, false],
+  // Only owners turn the inbox on or off, even admins who may answer it.
+  setInboxEnabled: [true, false, false, false],
   addAdmin: [true, false, false, false],
   saveAdminPermissions: [true, false, false, false],
   removeAdmin: [true, false, false, false],
@@ -84,8 +93,8 @@ describe("permissions per page and action", () => {
     expect(Object.keys(ACTIONS).sort()).toEqual(Object.keys(ACTION_PERMISSIONS).sort());
   });
 
-  it("only owners see Telegram ids and manage admins", () => {
-    for (const p of ["seeTelegramIds", "manageAdmins"] as const) {
+  it("only owners see Telegram ids, manage admins and change settings", () => {
+    for (const p of ["seeTelegramIds", "manageAdmins", "manageSettings"] as const) {
       expect(can(owner, p)).toBe(true);
       expect(can(editor, p)).toBe(false);
       expect(can(messenger, p)).toBe(false);
@@ -140,9 +149,17 @@ describe("every admin route checks its permission on each request", () => {
     });
   }
 
-  const actionFiles = [join(APP, "admin", "actions.ts"), join(APP, "admin", "team-actions.ts")];
+  // Every server-action file of the admin pages: actions.ts and *-actions.ts.
+  const actionFiles = files(join(APP, "admin")).filter((f) => /(^|[\\/-])actions\.ts$/.test(f));
   const source = actionFiles.map((f) => readFileSync(f, "utf8")).join("\n");
-  for (const action of Object.keys(ACTION_PERMISSIONS).filter((a) => a !== "uploadPhoto")) {
+  // Checked by the upload routes themselves, below.
+  const routeActions = new Set(["uploadPhoto", "uploadGalleryPhoto"]);
+
+  it("finds the server-action files", () => {
+    expect(actionFiles.length).toBeGreaterThanOrEqual(4);
+  });
+
+  for (const action of Object.keys(ACTION_PERMISSIONS).filter((a) => !routeActions.has(a))) {
     it(`server action ${action} calls adminFor("${action}")`, () => {
       const body = source.slice(source.indexOf(`export async function ${action}(`));
       expect(body.length).toBeLessThan(source.length);
@@ -158,7 +175,14 @@ describe("every admin route checks its permission on each request", () => {
     expect(unchecked.sort()).toEqual(["login", "logout"]);
   });
 
-  it("the photo upload route checks uploadPhoto", () => {
+  it("the photo upload routes check their own action", () => {
     expect(readFileSync(join(APP, "api", "admin", "photo", "route.ts"), "utf8")).toContain('adminFor("uploadPhoto")');
+    expect(readFileSync(join(APP, "api", "admin", "gallery", "route.ts"), "utf8")).toContain('adminFor("uploadGalleryPhoto")');
+  });
+
+  it("every admin API route checks a permission", () => {
+    for (const file of files(join(APP, "api", "admin")).filter((f) => f.endsWith("route.ts"))) {
+      expect(readFileSync(file, "utf8"), file).toMatch(/adminFor\("\w+"\)/);
+    }
   });
 });

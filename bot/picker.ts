@@ -35,6 +35,10 @@ export type Callback =
   | { type: "pick" }
   | { type: "page"; page: number }
   | { type: "toggle"; eventId: number; page: number }
+  /** "እገኛለሁ": turn the subscriber's attendance for a program on or off */
+  | { type: "rsvp"; eventId: number }
+  /** "ማሳሰቢያም ላክልኝ": add one program to the subscriber's reminders */
+  | { type: "remind"; eventId: number }
   | { type: "noop" };
 
 export function encodeCallback(cb: Callback): string {
@@ -49,6 +53,10 @@ export function encodeCallback(cb: Callback): string {
       return `pg:${cb.page}`;
     case "toggle":
       return `tg:${cb.eventId}:${cb.page}`;
+    case "rsvp":
+      return `rv:${cb.eventId}`;
+    case "remind":
+      return `sb:${cb.eventId}`;
   }
 }
 
@@ -59,6 +67,8 @@ export function parseCallback(data: string): Callback | null {
   if (m) return { type: "page", page: Number(m[1]) };
   m = /^tg:(\d{1,9}):(\d{1,3})$/.exec(data);
   if (m) return { type: "toggle", eventId: Number(m[1]), page: Number(m[2]) };
+  m = /^(rv|sb):(\d{1,9})$/.exec(data);
+  if (m) return { type: m[1] === "rv" ? "rsvp" : "remind", eventId: Number(m[2]) };
   return null;
 }
 

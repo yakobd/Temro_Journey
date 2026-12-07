@@ -35,6 +35,11 @@ export function upcomingOf<T extends { startsAt: number }>(events: readonly T[],
   return events.filter((e) => e.startsAt > now);
 }
 
+export async function publishedEventById(db: PrismaClient, id: number): Promise<BotEvent | null> {
+  const row = await db.event.findFirst({ where: { id, published: true } });
+  return row ? toBotEvent(row) : null;
+}
+
 export async function publishedEventBySlug(db: PrismaClient, slug: string): Promise<BotEvent | null> {
   const row = await db.event.findFirst({ where: { slug, published: true } });
   return row ? toBotEvent(row) : null;
@@ -52,6 +57,16 @@ export async function upsertSubscriber(db: PrismaClient, user: TelegramUser, act
     create: { telegramUserId, ...profile, active: true },
     update: activate ? { ...profile, active: true } : profile,
   });
+}
+
+/**
+ * The sender of an inbox message. Someone without a row (they used /forget, then wrote) is
+ * stored with reminders off: writing to the committee never signs anyone up.
+ */
+export async function inboxSender(db: PrismaClient, user: TelegramUser): Promise<Subscriber> {
+  const telegramUserId = BigInt(user.id);
+  const profile = { chatId: BigInt(user.chatId), firstName: user.firstName, username: user.username ?? null };
+  return db.subscriber.upsert({ where: { telegramUserId }, create: { telegramUserId, ...profile, active: false }, update: profile });
 }
 
 export async function findSubscriber(db: PrismaClient, telegramUserId: number): Promise<Subscriber | null> {
@@ -93,6 +108,22 @@ export async function saveSelection(
   ]);
 }
 
+// ---------------------------------------------------------------------------
+// "እገኛለሁ"
+
+/** The programs (of these) this subscriber said they will come to. */
+export async function rsvpIdsOf(db: PrismaClient, subscriberId: number, eventIds: readonly number[]): Promise<Set<number>> {
+  if (eventIds.length === 0) return new Set();
+  const rows = await db.rsvp.findMany({ where: { subscriberId, eventId: { in: [...eventIds] } }, select: { eventId: true } });
+  return new Set(rows.map((r) => r.eventId));
+}
+
+/** Say "እገኛለሁ" (going) or take it back. Pressing twice at once never makes two rows. */
+export async function setRsvp(db: PrismaClient, subscriberId: number, eventId: number, going: boolean): Promise<void> {
+  if (going) await db.rsvp.createMany({ data: [{ subscriberId, eventId }], skipDuplicates: true });
+  else await db.rsvp.deleteMany({ where: { subscriberId, eventId } });
+}
+
 /** /stop. Returns false if the user never started the bot. Choices are kept for a later /start. */
 export async function deactivate(db: PrismaClient, telegramUserId: number): Promise<boolean> {
   const { count } = await db.subscriber.updateMany({
@@ -104,10 +135,10 @@ export async function deactivate(db: PrismaClient, telegramUserId: number): Prom
 
 /**
  * /forget: delete the subscriber and everything stored about them. The database removes their
- * subscriptions, reminder logs and message deliveries with them (onDelete: Cascade); a message
- * addressed to them alone keeps its history without them (SetNull). Their unused or old admin
- * login links go too. Any table added later that points at a subscriber (RSVPs, inbox messages)
- * must cascade the same way. Returns false if there was nothing to delete.
+ * subscriptions, reminder logs, message deliveries, "እገኛለሁ" (RSVPs) and inbox messages with their
+ * replies with them (onDelete: Cascade); a message addressed to them alone keeps its history
+ * without them (SetNull). Their unused or old admin login links go too. Any table added later
+ * that points at a subscriber must cascade the same way. Returns false if there was nothing to delete.
  */
 export async function forgetSubscriber(db: PrismaClient, telegramUserId: number): Promise<boolean> {
   const id = BigInt(telegramUserId);

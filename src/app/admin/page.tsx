@@ -34,7 +34,7 @@ async function ProgramList({ searchParams }: { searchParams: Promise<{ denied?: 
           </Link>
         )}
         <ul className={styles.list}>
-          {events.map(({ event: e, stop }) => (
+          {events.map(({ event: e, stop, rsvps, photos }) => (
             <li key={e.id}>
               <Row href={canEdit ? `/admin/events/${e.slug}` : null}>
                 <span className={styles.num}>{stop === null ? "—" : gz(stop)}</span>
@@ -46,6 +46,11 @@ async function ProgramList({ searchParams }: { searchParams: Promise<{ denied?: 
                       endDate: e.endDate && dateColumnToGregorian(e.endDate),
                     })}
                   </span>
+                  {(rsvps > 0 || photos > 0) && (
+                    <span>
+                      {[rsvps > 0 ? `«እገኛለሁ» ${rsvps}` : null, photos > 0 ? `ፎቶዎች ${photos}` : null].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                   {(!e.startTimeConfirmed || !e.venue || !e.published) && (
                     <span className={styles.badges}>
                       {!e.published && <span className={`${styles.badge} ${styles.badgeOff}`}>በካርታው ላይ አይታይም</span>}

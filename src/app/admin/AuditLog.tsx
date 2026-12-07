@@ -22,11 +22,15 @@ export function AuditLog({ entries }: { entries: AuditEntry[] }) {
             {isCreation(entry.changes) && " · መርሐግብሩን ጨመረ"}
           </div>
           <ul className={styles.auditChanges}>
-            {entry.changes.map((c) => (
-              <li key={c.field}>
-                {AUDIT_LABELS[c.field]}፦ <del>{formatAuditValue(c.field, c.old)}</del> → <ins>{formatAuditValue(c.field, c.new)}</ins>
-              </li>
-            ))}
+            {entry.changes.map((c, i) =>
+              c.field === "galleryOrder" ? (
+                <li key={i}>{AUDIT_LABELS.galleryOrder}</li>
+              ) : (
+                <li key={i}>
+                  {AUDIT_LABELS[c.field]}፦ <del>{formatAuditValue(c.field, c.old)}</del> → <ins>{formatAuditValue(c.field, c.new)}</ins>
+                </li>
+              ),
+            )}
           </ul>
         </li>
       ))}

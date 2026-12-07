@@ -3,11 +3,15 @@
  * Shared by the web app (builds links) and the bot (parses /start payloads).
  *
  *   all       → remind me about every program
- *   e_<slug>  → remind me about one program
+ *   e_<slug>     → remind me about one program
+ *   rsvp_<slug>  → "እገኛለሁ": I will come to this program
+ *
+ * Slugs never contain "_", so the prefixes cannot be confused.
  */
 
 export const START_ALL = "all";
 const EVENT_PREFIX = "e_";
+const RSVP_PREFIX = "rsvp_";
 
 /** Telegram allows A–Z a–z 0–9 _ - in start payloads, up to 64 characters. */
 const MAX_PAYLOAD_LENGTH = 64;
@@ -20,11 +24,18 @@ export type StartPayload =
   | { kind: "none" }
   | { kind: "all" }
   | { kind: "event"; slug: string }
+  | { kind: "rsvp"; slug: string }
   | { kind: "invalid"; raw: string };
 
 /** Payload for one program, or null if the slug cannot be carried in a start link. */
 export function eventStartPayload(slug: string): string | null {
   const payload = EVENT_PREFIX + slug;
+  return SLUG_RE.test(slug) && payload.length <= MAX_PAYLOAD_LENGTH ? payload : null;
+}
+
+/** Payload for "እገኛለሁ" on one program, or null if the slug cannot be carried in a start link. */
+export function rsvpStartPayload(slug: string): string | null {
+  const payload = RSVP_PREFIX + slug;
   return SLUG_RE.test(slug) && payload.length <= MAX_PAYLOAD_LENGTH ? payload : null;
 }
 
@@ -36,6 +47,10 @@ export function parseStartPayload(raw: string | undefined): StartPayload {
   if (text.startsWith(EVENT_PREFIX) && text.length <= MAX_PAYLOAD_LENGTH) {
     const slug = text.slice(EVENT_PREFIX.length);
     if (SLUG_RE.test(slug)) return { kind: "event", slug };
+  }
+  if (text.startsWith(RSVP_PREFIX) && text.length <= MAX_PAYLOAD_LENGTH) {
+    const slug = text.slice(RSVP_PREFIX.length);
+    if (SLUG_RE.test(slug)) return { kind: "rsvp", slug };
   }
   return { kind: "invalid", raw: text };
 }

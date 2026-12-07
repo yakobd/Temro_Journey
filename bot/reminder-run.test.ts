@@ -51,7 +51,7 @@ interface LogRow {
  * `claimedElsewhere`: rows another run inserted after this run read the logs,
  * so this run's dueReminders still lists them, but its insert hits the unique constraint.
  */
-function fakeDb(claimedElsewhere: Omit<LogRow, "id">[] = []) {
+function fakeDb(claimedElsewhere: Omit<LogRow, "id">[] = [], going: number[] = []) {
   const logs: LogRow[] = claimedElsewhere.map((l, i) => ({ id: 100 + i, ...l }));
   const visible = new Set<number>();
   let nextId = 1;
@@ -66,6 +66,7 @@ function fakeDb(claimedElsewhere: Omit<LogRow, "id">[] = []) {
       },
     },
     subscription: { findMany: async () => [] },
+    rsvp: { findMany: async () => going.map((eventId) => ({ eventId })) },
     reminderLog: {
       findMany: async () => logs.filter((l) => visible.has(l.id)),
       create: async ({ data }: { data: Omit<LogRow, "id"> }) => {
@@ -88,10 +89,10 @@ function fakeDb(claimedElsewhere: Omit<LogRow, "id">[] = []) {
 }
 
 function fakeApi(fail?: Error) {
-  const sent: { chatId: number; text: string }[] = [];
-  const sendMessage = async (chatId: number, text: string) => {
+  const sent: { chatId: number; text: string; other?: { reply_markup?: { inline_keyboard: { text: string; callback_data?: string }[][] } } }[] = [];
+  const sendMessage = async (chatId: number, text: string, other?: (typeof sent)[number]["other"]) => {
     if (fail) throw fail;
-    sent.push({ chatId, text });
+    sent.push({ chatId, text, other });
     return { message_id: sent.length };
   };
   return { api: { sendMessage } as unknown as Api, sent };
@@ -115,6 +116,15 @@ describe("runReminders: several reminders at one send time", () => {
     expect(sent[0].text.indexOf("አንድ ሳምንት ቀረው")).toBeLessThan(sent[0].text.indexOf("ሁለት ሳምንት ቀረው"));
     expect(sent[0].text.indexOf(CHILDREN.title)).toBeLessThan(sent[0].text.indexOf(FUNDRAISING.title));
     expect(offsets(logs)).toEqual(["7/7", "8/14"]);
+  });
+
+  it("carries an «እገኛለሁ» toggle per program, showing what the person already said", async () => {
+    const { db } = fakeDb([], [CHILDREN.id]);
+    const { api, sent } = fakeApi();
+    await runReminders({ db, api, webAppUrl: null, now: NOW });
+    const buttons = sent[0].other!.reply_markup!.inline_keyboard.flat();
+    expect(buttons.find((b) => b.callback_data === `rv:${CHILDREN.id}`)!.text).toBe(`✅ እገኛለሁ · ${CHILDREN.shortTitle}`);
+    expect(buttons.find((b) => b.callback_data === `rv:${FUNDRAISING.id}`)!.text).toBe(`🙋 እገኛለሁ · ${FUNDRAISING.shortTitle}`);
   });
 
   it("partial claim: a reminder another run already claimed is left out of the message", async () => {

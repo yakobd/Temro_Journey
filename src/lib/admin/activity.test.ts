@@ -19,6 +19,17 @@ describe("admin and message audit lines", () => {
     expect(activityText({ kind: "broadcastCancelled", id: 3, audience: "ለአንድ ሰው" })).toBe("መልእክት #3 ሰረዘ፦ ለአንድ ሰው");
   });
 
+  it("inbox lines name the message number only, never the sender or their words", () => {
+    const replied = { kind: "inboxReplied" as const, messageId: 12 };
+    expect(activityText(replied)).toBe("ለገቢ መልእክት #12 መልስ ላከ");
+    expect(activitySubject(replied)).toBe("messages");
+    expect(activityText({ kind: "inboxSetting", enabled: true })).toBe("ከተመዝጋቢዎች መልእክት መቀበልን አበራ");
+    expect(activityText({ kind: "inboxSetting", enabled: false })).toBe("ከተመዝጋቢዎች መልእክት መቀበልን አጠፋ");
+    expect(activitySubject({ kind: "inboxSetting", enabled: true })).toBe("settings");
+    expect(parseActivity({ kind: "inboxReplied", messageId: 12 })).toEqual(replied);
+    expect(parseActivity({ kind: "inboxSetting", enabled: false })).toEqual({ kind: "inboxSetting", enabled: false });
+  });
+
   it("lists only the permissions that changed", () => {
     expect(
       flagChanges(

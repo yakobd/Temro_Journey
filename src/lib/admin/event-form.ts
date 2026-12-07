@@ -21,6 +21,7 @@ import {
 } from "../ethiopian-date";
 import { eventDateLong } from "../event-display";
 import { dateColumnToGregorian, gregorianToDateColumn } from "../events";
+import { validateMediaUrl } from "../media-links";
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -50,6 +51,12 @@ export interface EventFormInput {
   content: string[];
   /** Program page: "ዓላማ", one item per entry */
   goals: string[];
+  /** Livestream address (https: YouTube, Facebook or t.me); empty for none */
+  liveUrl: string;
+  /** Recording address, same rules */
+  recordingUrl: string;
+  /** Show "N ሰዎች እንደሚገኙ ገልጸዋል" on the program page */
+  showRsvpCount: boolean;
   published: boolean;
   note: string;
 }
@@ -81,6 +88,9 @@ export interface EventUpdate {
   intro: string | null;
   content: string[];
   goals: string[];
+  liveUrl: string | null;
+  recordingUrl: string | null;
+  showRsvpCount: boolean;
   published: boolean;
   note: string | null;
 }
@@ -106,6 +116,9 @@ export const FIELD_LABELS: Record<FormField | "startsAt" | "timeLabel", string> 
   intro: "መግቢያ",
   content: "ይዘት",
   goals: "ዓላማ",
+  liveUrl: "የቀጥታ ስርጭት አድራሻ",
+  recordingUrl: "የቪዲዮ ቅጂ አድራሻ",
+  showRsvpCount: "«እገኛለሁ» ያሉትን ቁጥር በገጹ ላይ አሳይ",
   published: "በካርታው ላይ ይታይ",
   note: "የኮሚቴ ማስታወሻ (ለሕዝብ አይታይም)",
 };
@@ -196,6 +209,9 @@ export function readEventForm(form: FormSource): EventFormInput {
     intro: text("intro"),
     content: readLines(form, "content"),
     goals: readLines(form, "goals"),
+    liveUrl: text("liveUrl"),
+    recordingUrl: text("recordingUrl"),
+    showRsvpCount: checked("showRsvpCount"),
     published: checked("published"),
     note: text("note"),
   };
@@ -227,6 +243,9 @@ export function formFromEvent(e: {
   intro: string | null;
   content: string[];
   goals: string[];
+  liveUrl: string | null;
+  recordingUrl: string | null;
+  showRsvpCount: boolean;
   published: boolean;
   note: string | null;
 }): EventFormInput {
@@ -248,6 +267,9 @@ export function formFromEvent(e: {
     intro: e.intro ?? "",
     content: [...e.content],
     goals: [...e.goals],
+    liveUrl: e.liveUrl ?? "",
+    recordingUrl: e.recordingUrl ?? "",
+    showRsvpCount: e.showRsvpCount,
     published: e.published,
     note: e.note ?? "",
   };
@@ -273,6 +295,9 @@ export function emptyNewEventForm(): NewEventFormInput {
     intro: "",
     content: [],
     goals: [],
+    liveUrl: "",
+    recordingUrl: "",
+    showRsvpCount: false,
     published: true,
     note: "",
   };
@@ -393,6 +418,13 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
     else if (list.some((l) => [...l].length > MAX_LIST_ITEM_LENGTH)) errors[field] = MESSAGES.itemTooLong;
   }
 
+  const links: Partial<Record<"liveUrl" | "recordingUrl", string | null>> = {};
+  for (const field of ["liveUrl", "recordingUrl"] as const) {
+    const r = validateMediaUrl(input[field]);
+    if (r.ok) links[field] = r.url;
+    else errors[field] = r.error;
+  }
+
   if (Object.keys(errors).length > 0 || !date || !time) return { ok: false, errors };
 
   const orNull = (s: string) => s || null;
@@ -415,6 +447,9 @@ export function validateEventForm(input: EventFormInput): ValidationResult {
       intro: orNull(input.intro),
       content,
       goals,
+      liveUrl: links.liveUrl ?? null,
+      recordingUrl: links.recordingUrl ?? null,
+      showRsvpCount: input.showRsvpCount,
       published: input.published,
       note: orNull(input.note),
     },
@@ -507,21 +542,35 @@ export const AUDIT_FIELDS = [
   "intro",
   "content",
   "goals",
+  "liveUrl",
+  "recordingUrl",
+  "showRsvpCount",
   "published",
   "note",
 ] as const;
 
 /**
  * Fields in the audit log. "slug" appears only in the entry that created a program;
- * "monthName" and "monthPurpose" only in entries about a month theme.
+ * "monthName" and "monthPurpose" only in entries about a month theme; "gallery" (the photo count
+ * before and after), "galleryCaption" and "galleryOrder" in entries about a program's photos.
  */
-export type AuditField = (typeof AUDIT_FIELDS)[number] | "slug" | "monthName" | "monthPurpose";
+export type AuditField =
+  | (typeof AUDIT_FIELDS)[number]
+  | "slug"
+  | "monthName"
+  | "monthPurpose"
+  | "gallery"
+  | "galleryCaption"
+  | "galleryOrder";
 
 /** Labels for the audit log: the form's, plus the month theme's two fields. */
 export const AUDIT_LABELS: Record<AuditField, string> = {
   ...FIELD_LABELS,
   monthName: "የወሩ ስያሜ",
   monthPurpose: "የወሩ ዓላማ",
+  gallery: "ፎቶዎች",
+  galleryCaption: "የፎቶ መግለጫ",
+  galleryOrder: "የፎቶዎቹ ቅደም ተከተል ተቀይሯል",
 };
 export type AuditValue = string | boolean | string[] | null;
 
@@ -566,6 +615,7 @@ export function isCreation(changes: readonly AuditChange[]): boolean {
 
 /** An audit value for people: dates on the Ethiopian calendar and clock, yes/no, lists. */
 export function formatAuditValue(field: AuditField, value: AuditValue): string {
+  if (field === "gallery" && typeof value === "string") return `${value} ፎቶዎች`;
   if (value === null || (Array.isArray(value) && value.length === 0)) return "(ባዶ)";
   if (typeof value === "boolean") return value ? "አዎ" : "አይ";
   if (Array.isArray(value)) return value.join(" · ");

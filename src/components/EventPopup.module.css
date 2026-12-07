@@ -227,3 +227,39 @@
     height: 150px;
   }
 }
+
+/* Livestream ("በቀጥታ ይከታተሉ") or recording ("ቪዲዮውን ይመልከቱ"). */
+.media {
+  margin-top: 12px;
+  min-height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: none;
+  background: light-dark(var(--maroon), var(--goldl));
+  color: light-dark(#fff, #201a16);
+}
+
+.mediaLive {
+  background: #b3261e;
+  color: #fff;
+}
+
+/* A completed program's photos. */
+.photos {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.allPhotos {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: light-dark(var(--maroon), var(--goldl));
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}

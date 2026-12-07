@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MEDIA_LINK_ERROR } from "../media-links";
 import { EVENT_SEEDS } from "../events-json";
 import {
   AUDIT_LABELS,
@@ -22,7 +23,14 @@ import {
   type WarningContext,
 } from "./event-form";
 
-const PAGE_TEXT = { intro: null as string | null, content: [] as string[], goals: [] as string[] };
+const PAGE_TEXT = {
+  intro: null as string | null,
+  content: [] as string[],
+  goals: [] as string[],
+  liveUrl: null as string | null,
+  recordingUrl: null as string | null,
+  showRsvpCount: false,
+};
 const RESEARCH = { ...EVENT_SEEDS.find((e) => e.slug === "research-paper-1")!, ...PAGE_TEXT, published: true };
 const ZEMA = { ...EVENT_SEEDS.find((e) => e.slug === "yaredawi-zema")!, ...PAGE_TEXT, published: true };
 const base = (over: Partial<EventFormInput> = {}): EventFormInput => ({ ...formFromEvent(RESEARCH), ...over });
@@ -128,6 +136,21 @@ describe("validateEventForm", () => {
       const r = validateEventForm(base({ speakerPhoto: bad }));
       expect(!r.ok && r.errors.speakerPhoto).toBe(MESSAGES.photo);
     }
+  });
+
+  it("accepts live and recording links only from YouTube, Facebook or Telegram, over https", () => {
+    const ok = validateEventForm(base({ liveUrl: "youtube.com/live/abc", recordingUrl: "https://fb.watch/xyz/", showRsvpCount: true }));
+    expect(ok.ok && [ok.data.liveUrl, ok.data.recordingUrl, ok.data.showRsvpCount]).toEqual(["https://youtube.com/live/abc", "https://fb.watch/xyz/", true]);
+    const none = validateEventForm(base({ liveUrl: "", recordingUrl: " " }));
+    expect(none.ok && [none.data.liveUrl, none.data.recordingUrl]).toEqual([null, null]);
+    const bad = validateEventForm(base({ liveUrl: "http://youtube.com/live/abc", recordingUrl: "https://example.com/v" }));
+    expect(!bad.ok && bad.errors.liveUrl).toBe(MEDIA_LINK_ERROR);
+    expect(!bad.ok && bad.errors.recordingUrl).toBe(MEDIA_LINK_ERROR);
+  });
+
+  it("lists link and count changes in the audit log", () => {
+    const r = validateEventForm(base({ liveUrl: "https://youtu.be/abc", showRsvpCount: true }));
+    expect(r.ok && diffEvent(RESEARCH, r.data).map((c) => c.field)).toEqual(expect.arrayContaining(["liveUrl", "showRsvpCount"]));
   });
 
   it("limits the sub-programs", () => {
