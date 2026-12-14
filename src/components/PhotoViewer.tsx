@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GalleryItem } from "@/lib/events";
 import styles from "./Gallery.module.css";
 
@@ -12,6 +12,8 @@ interface Props {
   /** For screen readers: whose photos these are */
   title: string;
   onClose: () => void;
+  /** One picture with small text (a poster): tapping it zooms in where it was tapped, and out again */
+  zoomable?: boolean;
 }
 
 /** Fewer pixels than this sideways is a tap, not a swipe. */
@@ -22,8 +24,11 @@ const SWIPE_PX = 40;
  * digits), ‹ › buttons, arrow keys, swiping, Esc or ✕ to close. Focus moves into the viewer and
  * back to where it was on close; the page behind does not scroll.
  */
-export function PhotoViewer({ photos, start, title, onClose }: Props) {
+export function PhotoViewer({ photos, start, title, onClose, zoomable = false }: Props) {
   const [index, setIndex] = useState(start);
+  // Zoomed in on this point of the picture (0 to 1 across and down); null shows the whole picture.
+  const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
+  const areaRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const count = photos.length;
@@ -50,15 +55,36 @@ export function PhotoViewer({ photos, start, title, onClose }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [go, onClose]);
 
+  // Bring the tapped point to the middle before the zoomed picture is painted.
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    if (!area || !zoom) return;
+    area.scrollLeft = zoom.x * area.scrollWidth - area.clientWidth / 2;
+    area.scrollTop = zoom.y * area.scrollHeight - area.clientHeight / 2;
+  }, [zoom]);
+
   const photo = photos[index];
   if (!photo) return null;
+
+  const picture = (
+    <Image
+      key={photo.src}
+      src={photo.src}
+      alt={photo.caption ?? ""}
+      width={photo.width}
+      height={photo.height}
+      className={styles.full}
+      unoptimized
+      draggable={false}
+    />
+  );
 
   return (
     <div
       className={styles.viewer}
       role="dialog"
       aria-modal="true"
-      aria-label={`${title} · ፎቶ ${index + 1} / ${count}`}
+      aria-label={zoomable ? title : `${title} · ፎቶ ${index + 1} / ${count}`}
       onPointerDown={(e) => {
         swipe.current = { x: e.clientX, y: e.clientY };
       }}
@@ -71,24 +97,29 @@ export function PhotoViewer({ photos, start, title, onClose }: Props) {
       }}
     >
       <div className={styles.viewerBar}>
-        <span className={styles.counter}>
-          {index + 1} / {count}
-        </span>
+        <span className={styles.counter}>{zoomable ? (zoom ? "ለማሳነስ ምስሉን ይንኩ" : "ለማጉላት ምስሉን ይንኩ") : `${index + 1} / ${count}`}</span>
         <button ref={closeRef} type="button" className={styles.viewerBtn} onClick={onClose} aria-label="ዝጋ">
           ✕
         </button>
       </div>
-      <figure className={styles.figure}>
-        <Image
-          key={photo.src}
-          src={photo.src}
-          alt={photo.caption ?? ""}
-          width={photo.width}
-          height={photo.height}
-          className={styles.full}
-          unoptimized
-          draggable={false}
-        />
+      <figure ref={areaRef} className={`${styles.figure} ${zoom ? styles.zoomed : ""}`}>
+        {zoomable ? (
+          <button
+            type="button"
+            className={styles.zoomBtn}
+            aria-label={zoom ? "አርቅ" : "አቅርብ"}
+            onClick={(e) => {
+              if (zoom) return setZoom(null);
+              const r = e.currentTarget.getBoundingClientRect();
+              // A keyboard press has no position: zoom in on the top, where the poster starts.
+              setZoom(e.detail === 0 ? { x: 0.5, y: 0 } : { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+            }}
+          >
+            {picture}
+          </button>
+        ) : (
+          picture
+        )}
         {photo.caption && <figcaption>{photo.caption}</figcaption>}
       </figure>
       {count > 1 && (

@@ -22,17 +22,32 @@ export type ArtKind =
   | "crest"
   | "church";
 
+/** A program's own poster, in public/images/programs/. */
+export interface ProgramPoster {
+  src: string;
+  width: number;
+  height: number;
+  /** Read out by screen readers (Amharic) */
+  alt: string;
+}
+
 export interface ProgramLook {
   /** Accent colour (hex); white text on it meets WCAG AA */
   accent: string;
   art: ArtKind;
+  /** Shown on the program page instead of the illustration, when the program has one */
+  poster?: ProgramPoster;
 }
 
 const LOOKS: Record<string, ProgramLook> = {
   thanksgiving: { accent: "#9A4F12", art: "candle" },
   "research-paper-1": { accent: "#2C5A85", art: "book" },
   "research-paper-3": { accent: "#2C5A85", art: "book" },
-  "yaredawi-zema": { accent: "#6E3A84", art: "chant" },
+  "yaredawi-zema": {
+    accent: "#6E3A84",
+    art: "chant",
+    poster: { src: "/images/programs/yaredawi-zema.webp", width: 1080, height: 1350, alt: "የያሬዳዊ ዜማ እና መዝሙር መርሐግብር ማስታወቂያ፦ የቅዱስ ያሬድ ሥዕል" },
+  },
   "run-and-walk": { accent: "#2B6E4F", art: "road" },
   "timket-exhibition": { accent: "#1C6E8C", art: "timket" },
   "panel-discussion": { accent: "#4F4589", art: "talk" },

@@ -123,6 +123,46 @@
   user-select: none;
 }
 
+/* A picture that zooms (a program's poster): fitted, then larger than the screen and scrolled. */
+.zoomBtn {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.zoomBtn:focus-visible {
+  outline: 3px solid var(--goldl);
+}
+
+.zoomBtn .full {
+  display: block;
+  max-height: calc(100dvh - 90px);
+}
+
+.zoomed {
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  padding: 0;
+}
+
+.zoomed .zoomBtn {
+  width: min(1080px, 220vw); /* never larger than the poster itself */
+  margin: 0 auto;
+  max-width: none;
+  cursor: zoom-out;
+}
+
+.zoomed .full {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+}
+
 .figure figcaption {
   max-width: 640px;
   text-align: center;

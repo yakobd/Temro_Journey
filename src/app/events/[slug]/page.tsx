@@ -6,6 +6,7 @@ import { Suspense, type CSSProperties } from "react";
 import { EventActions } from "@/components/EventActions";
 import { Gallery } from "@/components/Gallery";
 import { VisitBeacon } from "@/components/VisitBeacon";
+import { Poster } from "@/components/Poster";
 import { ProgramArt } from "@/components/ProgramArt";
 import { CalendarIcon, ClockIcon, PlaceIcon } from "@/components/icons";
 import { eventDateGregorian, eventDateLong, eventDateShort, eventTimeText, eventVenueText } from "@/lib/event-display";
@@ -88,7 +89,11 @@ async function ProgramPage({ params }: Pick<PageProps<"/events/[slug]">, "params
 
       <section className={styles.hero}>
         <div className={styles.inner}>
-          <ProgramArt art={look.art} className={styles.art} />
+          {look.poster ? (
+            <Poster poster={look.poster} />
+          ) : (
+            <ProgramArt art={look.art} className={styles.art} />
+          )}
           <span className={styles.stop}>
             ማረፊያ {gz(e.order)} ከ{gz(total)}
           </span>
